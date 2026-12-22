@@ -7,61 +7,48 @@
  |   \/  |  /  \_|  |  |_/ \_|/  /  | |/  \|  |   |  |/  / \_|  
  |(__/   |_/\__/  \/ \/   \/ |__/   |_/\__/\_/ \_/|_/|__/ \/ |_/
 
-Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworkshop.fr
-
-* Client libraries used: RequireJS, Underscore.js, jQuery, Modernizr
-* Server-side: Node.js, Worlize/WebSocket-Node, miksago/node-websocket-server
-* Should work in latest versions of Firefox, Chrome, Safari, Opera, Safari Mobile and Firefox for Android
+Mozilla presents an HTML5 mini-MMORPG by Little Workshop, ported to webxdc
 
  -->
 <html lang="en">
 	<head>
         <meta charset="utf-8">
-        <meta http-equiv="X-UA-Compatible" content="IE=Edge;chrome=1">
-        <meta name="apple-mobile-web-app-capable" content="yes">
         <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1.0, user-scalable=no">
-        <link rel="icon" type="image/png" href="img/common/favicon.png">
-        <meta property="og:title" content="BrowserQuest">
-        <meta property="og:type" content="website">
-        <meta property="og:url" content="http://browserquest.mozilla.org/">
-        <meta property="og:image" content="http://browserquest.mozilla.org/img/common/promo-title.jpg">
-        <meta property="og:site_name" content="BrowserQuest">
-        <meta property="og:description" content="Play Mozilla's BrowserQuest, an HTML5 massively multiplayer game demo powered by WebSockets!">
         <link rel="stylesheet" href="css/main.css" type="text/css">
         <link rel="stylesheet" href="css/achievements.css" type="text/css">
-        <script src="js/lib/modernizr.js" type="text/javascript"></script>
-        <!--[if lt IE 9]>
-                <link rel="stylesheet" href="css/ie.css" type="text/css">
-                <script src="js/lib/css3-mediaqueries.js" type="text/javascript"></script>
-                <script type="text/javascript">
-                document.getElementById('parchment').className = ('error');
-                </script>
-        <![endif]-->
-        <script src="js/detect.js" type="text/javascript"></script>
         <title>BrowserQuest</title>
 	</head>
-    <!--[if lt IE 9]>
-	<body class="intro upscaled">
-    <![endif]-->
 	<body class="intro">
 	    <noscript>
 	       <div class="alert">
 	           You need to enable JavaScript to play BrowserQuest.
 	       </div>
 	    </noscript>
-	    <a id="moztab" class="clickable" target="_blank" href="http://www.mozilla.org/"></a>
+	    <div id="startup-error" class="alert" role="alert" hidden></div>
+	    <script>
+	        // Shows what went wrong instead of a game that never starts.
+	        (function() {
+	            var showError = function(event) {
+	                var target = event.target,
+	                    message = event.message || (event.reason && (event.reason.message || event.reason))
+	                              || 'could not load ' + (target && (target.src || target.href)),
+	                    box = document.getElementById('startup-error');
+
+	                if(!document.body.classList.contains('started')) {
+	                    box.textContent = 'BrowserQuest could not start: ' + message;
+	                    box.hidden = false;
+	                }
+	            };
+	            window.addEventListener('error', showError, true);
+	            window.addEventListener('unhandledrejection', showError);
+	        })();
+	    </script>
 	    <div id="intro">
 	        <h1 id="logo">
 	           <span id="logosparks">
 	               
 	           </span>
 	        </h1>
-	        <article id="portrait">
-	            <p>
-	               Please rotate your device to landscape mode
-	            </p>
-	            <div id="tilt"></div>
-	        </article>
 	        <section id="parchment" class="createcharacter">
 	            <div class="parchment-left"></div>
 	            <div class="parchment-middle">
@@ -96,7 +83,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                             <div class="top"></div>
                             <div class="bottom"></div>
                          </div>
-                         <img id="playerimage" src="">
+                         <img id="playerimage" alt="">
                          <div id="playername" class="stroke">
                          </div>
                          <div class="play button">
@@ -126,7 +113,7 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
         	            <h1>
          	               <span class="left-ornament"></span>
          	               <span class="title">
-         	                   Made for Mozilla by <a target="_blank" class="stroke clickable" href="http://www.littleworkshop.fr/">Little Workshop</a>
+         	                   Made for Mozilla by <span class="stroke">Little Workshop</span>
          	               </span>
          	               <span class="right-ornament"></span>
                         </h1>
@@ -134,19 +121,13 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                             <div id="guillaume">
                                 <div class="avatar"></div>
                                 Pixels by
-                                <a class="stroke clickable" target="_blank" href="http://twitter.com/glecollinet">Guillaume Lecollinet</a>
+                                <span class="stroke">Guillaume Lecollinet</span>
                             </div>
                             <div id="franck">
                                 <div class="avatar"></div>
                                 Code by
-                                <a class="stroke clickable" target="_blank" href="http://twitter.com/whatthefranck">Franck Lecollinet</a>
+                                <span class="stroke">Franck Lecollinet</span>
                             </div>
-                        </div>
-                        <div id="seb">
-                            
-                            <span id="note"></span>
-                            Music by <a class="clickable" target="_blank" href="http://soundcloud.com/gyrowolf/sets/gyrowolfs-rpg-maker-music-pack/">Gyrowolf</a>, <a class="clickable" target="_blank" href="http://blog.dayjo.org/?p=335">Dayjo</a>, <a class="clickable" target="_blank" href="http://soundcloud.com/freakified/what-dangers-await-campus-map">Freakified</a>, &amp; <a target="_blank" class="clickable" href="http://www.newgrounds.com/audio/listen/349734">Camoshark</a>
-                           
                         </div>
 	                    <div id="close-credits">
 	                        <span>- click anywhere to close -</span>
@@ -162,27 +143,20 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                         </h1>
                         <p id="game-desc">
                             BrowserQuest is a multiplayer game inviting you to explore a
-                            world of adventure from your Web browser.
+                            world of adventure right from your chat.
                         </p>
                         <div class="left">
                             <div class="img"></div>
                             <p>
-                                This demo is powered by HTML5 and WebSockets, which allow for real-time gaming and apps on the Web.
+                                Everyone in this chat shares the same world. You meet whoever has the game open at the same time.
                             </p>
-                            <span class="link">
-                                <span class="ext-link"></span>
-                                <a target="_blank" class="clickable" href="http://hacks.mozilla.org/2012/03/browserquest/">Learn more</a> about the technology
-                            </span>
                         </div>
                         <div class="right">
                             <div class="img"></div>
                             <p>
-                                BrowserQuest is available on Firefox, Chrome, Safari as well as iOS devices and Firefox for Android.
+                                Created by Little Workshop for Mozilla in 2012. The source code is available at
+                                <span class="link clickable">github.com/mozilla/BrowserQuest</span>
                             </p>
-                            <span class="link">
-                                <span class="ext-link"></span>
-                                <a target="_blank" class="clickable" href="http://github.com/mozilla/BrowserQuest">Grab the source</a> on Github
-                            </span>
                         </div>
 	                    <div id="close-about">
 	                        <span>- click anywhere to close -</span>
@@ -192,17 +166,6 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                         <p>You are dead...</p>
     					<div id="respawn" class="button"></div>
     	            </article>
-                    <article id="error">
-          	           <h1>
-          	               <span class="left-ornament"></span>
-          	               Your browser cannot run BrowserQuest!
-          	               <span class="right-ornament"></span>
-                         </h1>
-                         <p>
-                             We're sorry, but your browser does not support WebSockets.<br>
-                             In order to play, we recommend using the latest version of Firefox, Chrome or Safari.
-                         </p>
-                    </article>
 	            </div>
 	            <div class="parchment-right"></div>
 	        </section>
@@ -271,14 +234,14 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 					       <span id="message2"></span>
 					    </div>
 					</div>
-                    <div id="playercount" class="clickable">
-                        <span class="count">0</span> <span>players</span>
+                    <div id="playercount">
+                        <span class="count">1</span> <span>player</span>
                     </div>
                     <div id="barbuttons">
-                        <div id="chatbutton" class="barbutton clickable"></div>
-                        <div id="achievementsbutton" class="barbutton clickable"></div>
-                        <div id="helpbutton" class="barbutton clickable"></div>
-                        <div id="mutebutton" class="barbutton clickable active"></div>
+                        <div id="chatbutton" title="Chat" class="barbutton clickable"></div>
+                        <div id="achievementsbutton" title="Achievements" class="barbutton clickable"></div>
+                        <div id="helpbutton" title="About" class="barbutton clickable"></div>
+                        <div id="mutebutton" title="Sound" class="barbutton clickable active"></div>
                     </div>
     			</div>
 				<div id="chatbox">
@@ -286,24 +249,11 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
 					    <input id="chatinput" class="gp" type="text" maxlength="60">
 				    </form>
 				</div>
-                <div id="population">
-                    <div id="instance-population" class="">
-                        <span>0</span> <span>players</span> in your instance
-                    </div>
-                    <div id="world-population" class="">
-                        <span>0</span> <span>players</span> total
-                    </div>
-                </div>
 		    </div>
 		</div>
 		<footer>
-		    <div id="sharing" class="clickable">
-		      Share this on 
-              <a href="http://twitter.com/share?url=http%3A%2F%2Fbrowserquest.mozilla.org&amp;text=Mozilla%27s%20BrowserQuest%3A%20HTML5%20massively%20multiplayer%20adventure%20game%20%23demo%20%23websockets&amp;related=glecollinet:Creators%20of%20BrowserQuest%2Cwhatthefranck" class="twitter"></a>
-              <a href="http://www.facebook.com/share.php?u=http://browserquest.mozilla.org/" class="facebook"></a>
-		    </div>
 		    <div id="credits-link" class="clickable">
-		      – <span id="toggle-credits">Credits</span>
+		      <span id="toggle-credits">Credits</span>
 		    </div>
 		</footer>
 		
@@ -314,42 +264,12 @@ Mozilla presents an HTML5 mini-MMORPG by Little Workshop http://www.littleworksh
                 <div class="coin"></div>
                 <span class="achievement-name">???</span>
                 <span class="achievement-description">???</span>
-                <div class="achievement-sharing">
-                  <a href="" class="twitter"></a>
-                </div>
             </li>
         </ul>
         
         <img src="img/common/thingy.png" alt="" class="preload">
         
-        <div id="resize-check"></div>
-		
-        <script type="text/javascript">
-            var ctx = document.querySelector('canvas').getContext('2d'),
-                parchment = document.getElementById("parchment");
-            
-            if(!Detect.supportsWebSocket()) {
-                parchment.className = "error";
-            }
-            
-            if(ctx.mozImageSmoothingEnabled === undefined) {
-                document.querySelector('body').className += ' upscaled';
-            }
-            
-            if(!Modernizr.localstorage) {
-                var alert = document.createElement("div");
-                    alert.className = 'alert';
-                    alertMsg = document.createTextNode("You need to enable cookies/localStorage to play BrowserQuest");
-                    alert.appendChild(alertMsg);
-
-                target = document.getElementById("intro");
-                document.body.insertBefore(alert, target);
-            } else if(localStorage && localStorage.data) {
-                parchment.className = "loadcharacter";
-            }
-        </script>
-        
-        <script src="js/lib/log.js"></script>
+        <script src="webxdc.js"></script>
         <script>
                 var require = { waitSeconds: 60 };
         </script>

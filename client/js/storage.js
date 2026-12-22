@@ -1,13 +1,43 @@
 
+/**
+ * Keeps the character and the achievements in the chat, as webxdc status updates.
+ * They survive restarts and are the same on all devices of the user.
+ *
+ * Updates stay in the chat forever, so they are sent sparingly: soon after new
+ * equipment or achievements, but only once in a while for the kill and damage counters.
+ */
 define(function() {
 
+    var COUNTER_DELAY = 60000;
+
     var Storage = Class.extend({
-        init: function() {
-            if(this.hasLocalStorage() && localStorage.data) {
-                this.data = JSON.parse(localStorage.data);
-            } else {
-                this.resetData();
-            }
+        init: function(webxdc) {
+            this.webxdc = webxdc;
+            this.changed = {};
+            this.saveAt = Infinity;
+            this.heroes = {};
+            this.resetData();
+        },
+        
+        /**
+         * @param {Function} callback Called once the saved data has been read
+         */
+        load: function(callback) {
+            var self = this,
+                loaded = false;
+            
+            Promise.resolve(this.webxdc.setUpdateListener(function(update) {
+                var payload = update.payload;
+                
+                self.heroes[payload.addr] = true;
+                // Later updates are the echo of what this device has saved itself.
+                if(!loaded && payload.addr === self.webxdc.selfAddr) {
+                    _.extend(self.data, payload.data);
+                }
+            }, 0)).then(function() {
+                loaded = true;
+                callback();
+            });
         },
     
         resetData: function() {
@@ -29,22 +59,51 @@ define(function() {
                 }
             };
         },
-    
-        hasLocalStorage: function() {
-            return Modernizr.localstorage;
+        
+        /**
+         * @param {String} key The part of the data that has changed
+         * @param {Number} [delay] How long this may take to be saved, in milliseconds
+         */
+        save: function(key, delay) {
+            var at = Date.now() + (delay || this.webxdc.sendUpdateInterval || 10000);
+            
+            this.changed[key] = true;
+            if(at < this.saveAt) {
+                this.saveAt = at;
+                clearTimeout(this.saveTimeout);
+                this.saveTimeout = setTimeout(this.flush.bind(this), at - Date.now());
+            }
         },
-    
-        save: function() {
-            if(this.hasLocalStorage()) {
-                localStorage.data = JSON.stringify(this.data);
+        
+        /**
+         * Saves pending changes right now.
+         */
+        flush: function() {
+            var data = _.isEmpty(this.changed) ? null : { hasAlreadyPlayed: this.data.hasAlreadyPlayed },
+                update;
+            
+            clearTimeout(this.saveTimeout);
+            this.saveAt = Infinity;
+            if(data) {
+                for(var key in this.changed) {
+                    data[key] = this.data[key];
+                }
+                this.changed = {};
+                update = { payload: { addr: this.webxdc.selfAddr, data: data } };
+                if(this.isNewHero) {
+                    this.isNewHero = false;
+                    this.heroes[this.webxdc.selfAddr] = true;
+                    update.info = this.data.player.name + " entered the world of BrowserQuest";
+                    update.summary = _.size(this.heroes) + (_.size(this.heroes) === 1 ? " hero" : " heroes");
+                }
+                this.webxdc.sendUpdate(update, "");
             }
         },
     
         clear: function() {
-            if(this.hasLocalStorage()) {
-                localStorage.data = "";
-                this.resetData();
-            }
+            this.resetData();
+            this.save("player");
+            this.save("achievements");
         },
     
         // Player
@@ -55,33 +114,22 @@ define(function() {
     
         initPlayer: function(name) {
             this.data.hasAlreadyPlayed = true;
+            this.isNewHero = true;
             this.setPlayerName(name);
         },
         
         setPlayerName: function(name) {
-            this.data.player.name = name;
-            this.save();
+            if(this.data.player.name !== name) {
+                this.data.player.name = name;
+                this.save("player");
+            }
         },
     
-        setPlayerImage: function(img) {
-            this.data.player.image = img;
-            this.save();
-        },
-
-        setPlayerArmor: function(armor) {
-            this.data.player.armor = armor;
-            this.save();
-        },
-    
-        setPlayerWeapon: function(weapon) {
-            this.data.player.weapon = weapon;
-            this.save();
-        },
-
         savePlayer: function(img, armor, weapon) {
-            this.setPlayerImage(img);
-            this.setPlayerArmor(armor);
-            this.setPlayerWeapon(weapon);
+            this.data.player.image = img;
+            this.data.player.armor = armor;
+            this.data.player.weapon = weapon;
+            this.save("player");
         },
     
         // Achievements
@@ -93,7 +141,7 @@ define(function() {
         unlockAchievement: function(id) {
             if(!this.hasUnlockedAchievement(id)) {
                 this.data.achievements.unlocked.push(id);
-                this.save();
+                this.save("achievements");
                 return true;
             }
             return false;
@@ -111,7 +159,7 @@ define(function() {
         incrementRatCount: function() {
             if(this.data.achievements.ratCount < 10) {
                 this.data.achievements.ratCount++;
-                this.save();
+                this.save("achievements", COUNTER_DELAY);
             }
         },
         
@@ -123,7 +171,7 @@ define(function() {
         incrementSkeletonCount: function() {
             if(this.data.achievements.skeletonCount < 10) {
                 this.data.achievements.skeletonCount++;
-                this.save();
+                this.save("achievements", COUNTER_DELAY);
             }
         },
     
@@ -135,7 +183,7 @@ define(function() {
         addDamage: function(damage) {
             if(this.data.achievements.totalDmg < 5000) {
                 this.data.achievements.totalDmg += damage;
-                this.save();
+                this.save("achievements", COUNTER_DELAY);
             }
         },
         
@@ -147,7 +195,7 @@ define(function() {
         incrementTotalKills: function() {
             if(this.data.achievements.totalKills < 50) {
                 this.data.achievements.totalKills++;
-                this.save();
+                this.save("achievements", COUNTER_DELAY);
             }
         },
     
@@ -159,9 +207,9 @@ define(function() {
         incrementRevives: function() {
             if(this.data.achievements.totalRevives < 5) {
                 this.data.achievements.totalRevives++;
-                this.save();
+                this.save("achievements", COUNTER_DELAY);
             }
-        },
+        }
     });
     
     return Storage;

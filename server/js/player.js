@@ -22,7 +22,6 @@ module.exports = Player = Character.extend({
         this.haters = {};
         this.lastCheckpoint = null;
         this.formatChecker = new FormatChecker();
-        this.disconnectTimeout = null;
         
         this.connection.listen(function(message) {
             var action = parseInt(message[0]);
@@ -34,15 +33,12 @@ module.exports = Player = Character.extend({
             }
             
             if(!self.hasEnteredGame && action !== Types.Messages.HELLO) { // HELLO must be the first message
-                self.connection.close("Invalid handshake message: "+message);
                 return;
             }
             if(self.hasEnteredGame && !self.isDead && action === Types.Messages.HELLO) { // HELLO can be sent only once
                 self.connection.close("Cannot initiate handshake twice: "+message);
                 return;
             }
-            
-            self.resetTimeout();
             
             if(action === Types.Messages.HELLO) {
                 var name = Utils.sanitize(message[1]);
@@ -57,12 +53,22 @@ module.exports = Player = Character.extend({
                 self.equipWeapon(message[3]);
                 self.orientation = Utils.randomOrientation();
                 self.updateHitPoints();
-                self.updatePosition();
+                self.lastCheckpoint = self.server.map.getCheckpoint(message[7]) || self.lastCheckpoint;
+                
+                if(self.server.isValidPosition(message[4], message[5])) {
+                    // Already playing, but the world moved to another host: carry on from the same spot.
+                    self.setPosition(message[4], message[5]);
+                } else {
+                    self.updatePosition();
+                }
+                if(message[6] > 0) {
+                    self.hitPoints = Math.min(message[6], self.maxHitPoints);
+                }
                 
                 self.server.addPlayer(self);
                 self.server.enter_callback(self);
 
-                self.send([Types.Messages.WELCOME, self.id, self.name, self.x, self.y, self.hitPoints]);
+                self.send([Types.Messages.WELCOME, self.id, self.name, self.x, self.y, self.maxHitPoints, self.hitPoints]);
                 self.hasEnteredGame = true;
                 self.isDead = false;
             }
@@ -226,13 +232,12 @@ module.exports = Player = Character.extend({
             if(self.firepotionTimeout) {
                 clearTimeout(self.firepotionTimeout);
             }
-            clearTimeout(self.disconnectTimeout);
             if(self.exit_callback) {
                 self.exit_callback();
             }
         });
         
-        this.connection.sendUTF8("go"); // Notify client that the HELLO/WELCOME handshake can start
+        this.connection.send("go"); // Notify client that the HELLO/WELCOME handshake can start
     },
     
     destroy: function() {
@@ -369,15 +374,5 @@ module.exports = Player = Character.extend({
     
     onRequestPosition: function(callback) {
         this.requestpos_callback = callback;
-    },
-    
-    resetTimeout: function() {
-        clearTimeout(this.disconnectTimeout);
-        this.disconnectTimeout = setTimeout(this.timeout.bind(this), 1000 * 60 * 15); // 15 min.
-    },
-    
-    timeout: function() {
-        this.connection.sendUTF8("timeout");
-        this.connection.close("Player was idle for too long");
     }
 });

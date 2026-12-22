@@ -27,9 +27,8 @@ define(['character'], function(Character) {
             "Hi there, adventurer!",
             "How do you like this game?",
             "It's all happening in a single web page! Isn't it crazy?",
-            "It's all made possible thanks to WebSockets.",
-            "I don't know much about it, after all I'm just a program.",
-            'Why don&#x27;t you read this <a target="_blank" href="http://hacks.mozilla.org/2012/03/browserquest/">blog post</a> and learn all about it?'
+            "It's all made possible thanks to webxdc.",
+            "I don't know much about it, after all I'm just a program."
         ],
     
         "villager": [
@@ -131,7 +130,7 @@ define(['character'], function(Character) {
         "octocat": [
             "Welcome to BrowserQuest!",
             "Want to see the source code?",
-            'Check out <a target="_blank" href="http://github.com/mozilla/BrowserQuest">the repository on GitHub</a>'
+            "Check out github.com/mozilla/BrowserQuest"
         ],
         
         "coder": [

@@ -8,7 +8,7 @@ TEMP_FILE = SRC_FILE+'.json'
 
 mode = sys.argv[1] if len(sys.argv) > 1 else 'client'
 if mode == 'client':
-    DEST_FILE = '../../client/maps/world_client' # This will save two files (See exportmap.js)
+    DEST_FILE = '../../client/maps/world_client.json'
 else:
     DEST_FILE = '../../server/maps/world_server.json'
 

@@ -40,11 +40,12 @@ define(['jquery', 'timer'], function($, Timer) {
         create: function(id, message, time) {
             if(this.bubbles[id]) {
                 this.bubbles[id].reset(time);
-                $("#"+id+" p").html(message);
+                this.bubbles[id].element.find("p").text(message);
             }
             else {
-                var el = $("<div id=\""+id+"\" class=\"bubble\"><p>"+message+"</p><div class=\"thingy\"></div></div>"); //.attr('id', id);
-                $(el).appendTo(this.container);
+                var el = $('<div class="bubble"><p></p><div class="thingy"></div></div>');
+                el.find("p").text(message); // comes from other players
+                el.appendTo(this.container);
             
                 this.bubbles[id] = new Bubble(id, el, time);
             }

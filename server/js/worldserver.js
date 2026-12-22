@@ -1,7 +1,6 @@
 
 var cls = require("./lib/class"),
     _ = require("underscore"),
-    Log = require('log'),
     Entity = require('./entity'),
     Character = require('./character'),
     Mob = require('./mob'),
@@ -20,13 +19,12 @@ var cls = require("./lib/class"),
 // ======= GAME SERVER ========
 
 module.exports = World = cls.Class.extend({
-    init: function(id, maxPlayers, websocketServer) {
+    init: function(id, server) {
         var self = this;
 
         this.id = id;
-        this.maxPlayers = maxPlayers;
-        this.server = websocketServer;
-        this.ups = 50;
+        this.server = server;
+        this.ups = 20;
         
         this.map = null;
         
@@ -145,10 +143,10 @@ module.exports = World = cls.Class.extend({
         });
     },
     
-    run: function(mapFilePath) {
+    run: function(mapData) {
         var self = this;
         
-        this.map = new Map(mapFilePath);
+        this.map = new Map();
 
         this.map.ready(function() {
             self.initZoneGroups();
@@ -186,9 +184,11 @@ module.exports = World = cls.Class.extend({
             });
         });
         
+        this.map.initMap(mapData);
+        
         var regenCount = this.ups * 2;
         var updateCount = 0;
-        setInterval(function() {
+        this.updateInterval = setInterval(function() {
             self.processGroups();
             self.processQueues();
             
@@ -202,7 +202,11 @@ module.exports = World = cls.Class.extend({
             }
         }, 1000 / this.ups);
         
-        log.info(""+this.id+" created (capacity: "+this.maxPlayers+" players).");
+        log.info(this.id+" created.");
+    },
+    
+    stop: function() {
+        clearInterval(this.updateInterval);
     },
     
     setUpdatesPerSecond: function(ups) {
@@ -666,11 +670,12 @@ module.exports = World = cls.Class.extend({
         var valid = false,
             pos;
         
-        while(!valid) {
+        // Bounded, because a target with no free tile around it would otherwise freeze the hosting page.
+        for(var i = 0; !valid && i < 50; i += 1) {
             pos = entity.getPositionNextTo(target);
             valid = this.isValidPosition(pos.x, pos.y);
         }
-        return pos;
+        return valid ? pos : { x: target.x, y: target.y };
     },
     
     initZoneGroups: function() {

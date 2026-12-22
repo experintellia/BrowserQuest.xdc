@@ -1,409 +1,285 @@
 
-define(['jquery', 'app'], function($, App) {
-    var app, game;
+define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startServer, Game) {
+    var app, game, net;
 
     var initApp = function() {
-        $(document).ready(function() {
-        	app = new App();
-            app.center();
+        var data = app.storage.data;
         
-            if(Detect.isWindows()) {
-                // Workaround for graphical glitches on text
-                $('body').addClass('windows');
+        if(data.hasAlreadyPlayed) {
+            $('#parchment').removeClass().addClass('loadcharacter');
+            $('#playername').text(data.player.name);
+            if(data.player.image) {
+                $('#playerimage').attr('src', data.player.image);
             }
-            
-            if(Detect.isOpera()) {
-                // Fix for no pointer events
-                $('body').addClass('opera');
+        }
+        $('#nameinput').val((window.webxdc.selfName || '').slice(0, 15));
+
+        $('.barbutton').click(function() {
+            $(this).toggleClass('active');
+        });
+
+        $('#chatbutton').click(function() {
+            if($('#chatbutton').hasClass('active')) {
+                app.showChat();
+            } else {
+                app.hideChat();
             }
+        });
+
+        $('#helpbutton').click(function() {
+            app.toggleAbout();
+        });
+
+        $('#achievementsbutton').click(function() {
+            app.toggleAchievements();
+            if(app.blinkInterval) {
+                clearInterval(app.blinkInterval);
+            }
+            $(this).removeClass('blink');
+        });
+
+        $('#instructions').click(function() {
+            app.hideWindows();
+        });
+
+        $('.clickable').click(function(event) {
+            event.stopPropagation();
+        });
+
+        $('#toggle-credits').click(function() {
+            app.toggleCredits();
+        });
+
+        $('#create-new span').click(function() {
+            app.animateParchment('loadcharacter', 'confirmation');
+        });
+
+        $('.delete').click(function() {
+            app.storage.clear();
+            app.animateParchment('confirmation', 'createcharacter');
+        });
+
+        $('#cancel span').click(function() {
+            app.animateParchment('confirmation', 'loadcharacter');
+        });
         
-            $('body').click(function(event) {
-                if($('#parchment').hasClass('credits')) {
+        $('.ribbon').click(function() {
+            app.toggleAbout();
+        });
+
+        $('#nameinput').bind("keyup", function() {
+            app.toggleButton();
+        });
+
+        $('#previous').click(function() {
+            var $achievements = $('#achievements');
+    
+            if(app.currentPage === 1) {
+                return false;
+            } else {
+                app.currentPage -= 1;
+                $achievements.removeClass().addClass('active page' + app.currentPage);
+            }
+        });
+
+        $('#next').click(function() {
+            var $achievements = $('#achievements'),
+                $lists = $('#lists'),
+                nbPages = $lists.children('ul').length;
+    
+            if(app.currentPage === nbPages) {
+                return false;
+            } else {
+                app.currentPage += 1;
+                $achievements.removeClass().addClass('active page' + app.currentPage);
+            }
+        });
+
+        $('#notifications div').bind(TRANSITIONEND, app.resetMessagesPosition.bind(app));
+
+        $('.close').click(function() {
+            app.hideWindows();
+        });
+    
+        $('.play div').click(function() {
+            startPlaying();
+        });
+        
+        $('form').submit(function() {
+            return false;
+        });
+
+        $('#nameinput').keydown(function(event) {
+            if(event.which === 13) {
+                startPlaying();
+                return false;
+            }
+        });
+
+        $('body').click(function() {
+            if($('#parchment').hasClass('credits')) {
+                if(game.started) {
+                    app.closeInGameCredits();
+                } else {
                     app.toggleCredits();
                 }
-                
-                if($('#parchment').hasClass('about')) {
+            }
+            
+            if($('#parchment').hasClass('about')) {
+                if(game.started) {
+                    app.closeInGameAbout();
+                } else {
                     app.toggleAbout();
                 }
-            });
-	
-        	$('.barbutton').click(function() {
-        	    $(this).toggleClass('active');
-        	});
-	
-        	$('#chatbutton').click(function() {
-        	    if($('#chatbutton').hasClass('active')) {
-        	        app.showChat();
-        	    } else {
-                    app.hideChat();
-        	    }
-        	});
-	
-        	$('#helpbutton').click(function() {
-                app.toggleAbout();
-        	});
-	
-        	$('#achievementsbutton').click(function() {
-                app.toggleAchievements();
-                if(app.blinkInterval) {
-                    clearInterval(app.blinkInterval);
-                }
-                $(this).removeClass('blink');
-        	});
-	
-        	$('#instructions').click(function() {
-                app.hideWindows();
-        	});
-        	
-        	$('#playercount').click(function() {
-        	    app.togglePopulationInfo();
-        	});
-        	
-        	$('#population').click(function() {
-        	    app.togglePopulationInfo();
-        	});
-	
-        	$('.clickable').click(function(event) {
-                event.stopPropagation();
-        	});
-	
-        	$('#toggle-credits').click(function() {
-        	    app.toggleCredits();
-        	});
-	
-        	$('#create-new span').click(function() {
-        	    app.animateParchment('loadcharacter', 'confirmation');
-        	});
-	
-        	$('.delete').click(function() {
-                app.storage.clear();
-        	    app.animateParchment('confirmation', 'createcharacter');
-        	});
-	
-        	$('#cancel span').click(function() {
-        	    app.animateParchment('confirmation', 'loadcharacter');
-        	});
-        	
-        	$('.ribbon').click(function() {
-        	    app.toggleAbout();
-        	});
-
-            $('#nameinput').bind("keyup", function() {
-                app.toggleButton();
-            });
+            }
+        });
+    };
     
-            $('#previous').click(function() {
-                var $achievements = $('#achievements');
+    var startPlaying = function() {
+        var name = app.storage.hasAlreadyPlayed() ? app.storage.data.player.name : $.trim($('#nameinput').val());
         
-                if(app.currentPage === 1) {
-                    return false;
-                } else {
-                    app.currentPage -= 1;
-                    $achievements.removeClass().addClass('active page' + app.currentPage);
-                }
-            });
-    
-            $('#next').click(function() {
-                var $achievements = $('#achievements'),
-                    $lists = $('#lists'),
-                    nbPages = $lists.children('ul').length;
-        
-                if(app.currentPage === nbPages) {
-                    return false;
-                } else {
-                    app.currentPage += 1;
-                    $achievements.removeClass().addClass('active page' + app.currentPage);
-                }
-            });
-
-            $('#notifications div').bind(TRANSITIONEND, app.resetMessagesPosition.bind(app));
-    
-            $('.close').click(function() {
-                app.hideWindows();
-            });
-        
-            $('.twitter').click(function() {
-                var url = $(this).attr('href');
-
-               app.openPopup('twitter', url);
-               return false;
-            });
-
-            $('.facebook').click(function() {
-                var url = $(this).attr('href');
-
-               app.openPopup('facebook', url);
-               return false;
-            });
-        
-            var data = app.storage.data;
-    		if(data.hasAlreadyPlayed) {
-    		    if(data.player.name && data.player.name !== "") {
-		            $('#playername').html(data.player.name);
-    		        $('#playerimage').attr('src', data.player.image);
-    		    }
-    		}
-    		
-    		$('.play div').click(function(event) {
-                var nameFromInput = $('#nameinput').attr('value'),
-                    nameFromStorage = $('#playername').html(),
-                    name = nameFromInput || nameFromStorage;
-                
-                app.tryStartingGame(name);
-            });
-        
-            document.addEventListener("touchstart", function() {},false);
-            
-            $('#resize-check').bind("transitionend", app.resizeUi.bind(app));
-            $('#resize-check').bind("webkitTransitionEnd", app.resizeUi.bind(app));
-            $('#resize-check').bind("oTransitionEnd", app.resizeUi.bind(app));
-        
-            log.info("App initialized.");
-        
-            initGame();
+        app.tryStartingGame(name, function() {
+            $('#nameinput').blur(); // exit keyboard on mobile
         });
     };
     
     var initGame = function() {
-        require(['game'], function(Game) {
-            
-            var canvas = document.getElementById("entities"),
-        	    background = document.getElementById("background"),
-        	    foreground = document.getElementById("foreground"),
-        	    input = document.getElementById("chatinput");
+        var canvas = document.getElementById("entities"),
+            background = document.getElementById("background"),
+            foreground = document.getElementById("foreground"),
+            input = document.getElementById("chatinput");
 
-    		game = new Game(app);
-    		game.setup('#bubbles', canvas, background, foreground, input);
-    		game.setStorage(app.storage);
-    		app.setGame(game);
-    		
-    		if(app.isDesktop && app.supportsWorkers) {
-    		    game.loadMap();
-    		}
-	
-    		game.onGameStart(function() {
-                app.initEquipmentIcons();
-    		});
-    		
-    		game.onDisconnect(function(message) {
-    		    $('#death').find('p').html(message+"<em>Please reload the page.</em>");
-    		    $('#respawn').hide();
-    		});
-	
-    		game.onPlayerDeath(function() {
-    		    if($('body').hasClass('credits')) {
-    		        $('body').removeClass('credits');
-    		    }
-                $('body').addClass('death');
-    		});
-	
-    		game.onPlayerEquipmentChange(function() {
-    		    app.initEquipmentIcons();
-    		});
-	
-    		game.onPlayerInvincible(function() {
-    		    $('#hitpoints').toggleClass('invincible');
-    		});
+        game = new Game(app);
+        game.setup('#bubbles', canvas, background, foreground, input);
+        game.setStorage(app.storage);
+        game.setNet(net);
+        app.setGame(game);
+        game.loadMap();
+        
+        app.fit();
+        $(window).resize(app.resizeUi.bind(app));
 
-    		game.onNbPlayersChange(function(worldPlayers, totalPlayers) {
-    		    var setWorldPlayersString = function(string) {
-        		        $("#instance-population").find("span:nth-child(2)").text(string);
-        		        $("#playercount").find("span:nth-child(2)").text(string);
-        		    },
-        		    setTotalPlayersString = function(string) {
-        		        $("#world-population").find("span:nth-child(2)").text(string);
-        		    };
-    		    
-    		    $("#playercount").find("span.count").text(worldPlayers);
-    		    
-    		    $("#instance-population").find("span").text(worldPlayers);
-    		    if(worldPlayers == 1) {
-    		        setWorldPlayersString("player");
-    		    } else {
-    		        setWorldPlayersString("players");
-    		    }
-    		    
-    		    $("#world-population").find("span").text(totalPlayers);
-    		    if(totalPlayers == 1) {
-    		        setTotalPlayersString("player");
-    		    } else {
-    		        setTotalPlayersString("players");
-    		    }
-    		});
-	
-    		game.onAchievementUnlock(function(id, name, description) {
-    		    app.unlockAchievement(id, name);
-    		});
-	
-    		game.onNotification(function(message) {
-    		    app.showMessage(message);
-    		});
-	
+        game.onGameStart(function() {
+            app.initEquipmentIcons();
             app.initHealthBar();
-	
-            $('#nameinput').attr('value', '');
-    		$('#chatbox').attr('value', '');
-    		
-        	if(game.renderer.mobile || game.renderer.tablet) {
-                $('#foreground').bind('touchstart', function(event) {
-                    app.center();
-                    app.setMouseCoordinates(event.originalEvent.touches[0]);
-                	game.click();
-                	app.hideWindows();
-                });
-            } else {
-                $('#foreground').click(function(event) {
-                    app.center();
-                    app.setMouseCoordinates(event);
-                    if(game) {
-                	    game.click();
-                	}
-                	app.hideWindows();
-                    // $('#chatinput').focus();
-                });
+            game.updateBars();
+            if(!net.channel) {
+                setTimeout(function() {
+                    game.showNotification("No realtime support: playing alone");
+                }, 6000); // after the welcome message
             }
+        });
 
-            $('body').unbind('click');
-            $('body').click(function(event) {
-                var hasClosedParchment = false;
-                
-                if($('#parchment').hasClass('credits')) {
-                    if(game.started) {
-                        app.closeInGameCredits();
-                        hasClosedParchment = true;
-                    } else {
-                        app.toggleCredits();
-                    }
-                }
-                
-                if($('#parchment').hasClass('about')) {
-                    if(game.started) {
-                        app.closeInGameAbout();
-                        hasClosedParchment = true;
-                    } else {
-                        app.toggleAbout();
-                    }
-                }
-                
-                if(game.started && !game.renderer.mobile && game.player && !hasClosedParchment) {
-                    game.click();
-                }
-            });
-            
-            $('#respawn').click(function(event) {
-                game.audioManager.playSound("revive");
-                game.restart();
-                $('body').removeClass('death');
-            });
-            
-            $(document).mousemove(function(event) {
-            	app.setMouseCoordinates(event);
-            	if(game.started) {
-            	    game.movecursor();
-            	}
-            });
+        game.onPlayerDeath(function() {
+            app.hideWindows();
+            $('body').addClass('death');
+        });
 
-            $(document).keydown(function(e) {
-            	var key = e.which,
-                    $chat = $('#chatinput');
+        game.onPlayerEquipmentChange(function() {
+            app.initEquipmentIcons();
+        });
 
-                if(key === 13) {
-                    if($('#chatbox').hasClass('active')) {
-                        app.hideChat();
-                    } else {
-                        app.showChat();
-                    }
-                }
-            });
-            
-            $('#chatinput').keydown(function(e) {
-                var key = e.which,
-                    $chat = $('#chatinput');
+        game.onPlayerInvincible(function() {
+            $('#hitpoints').toggleClass('invincible');
+        });
 
-                if(key === 13) {
-                    if($chat.attr('value') !== '') {
-                        if(game.player) {
-                            game.say($chat.attr('value'));
-                        }
-                        $chat.attr('value', '');
-                        app.hideChat();
-                        $('#foreground').focus();
-                        return false;
-                    } else {
-                        app.hideChat();
-                        return false;
-                    }
-                }
-                
-                if(key === 27) {
-                    app.hideChat();
-                    return false;
-                }
-            });
+        game.onNbPlayersChange(function(nbPlayers) {
+            $("#playercount span.count").text(nbPlayers);
+            $("#playercount span:nth-child(2)").text(nbPlayers === 1 ? "player" : "players");
+        });
 
-            $('#nameinput').keypress(function(event) {
-                var $name = $('#nameinput'),
-                    name = $name.attr('value');
+        game.onAchievementUnlock(function(id, name, description) {
+            app.unlockAchievement(id, name);
+        });
 
-                if(event.keyCode === 13) {
-                    if(name !== '') {
-                        app.tryStartingGame(name, function() {
-                            $name.blur(); // exit keyboard on mobile
-                        });
-                        return false; // prevent form submit
-                    } else {
-                        return false; // prevent form submit
-                    }
-                }
-            });
-            
-            $('#mutebutton').click(function() {
-                game.audioManager.toggle();
-            });
-            
-            $(document).bind("keydown", function(e) {
-            	var key = e.which,
-            	    $chat = $('#chatinput');
+        game.onNotification(function(message) {
+            app.showMessage(message);
+        });
 
-                if($('#chatinput:focus').size() == 0 && $('#nameinput:focus').size() == 0) {
-                    if(key === 13) { // Enter
-                        if(game.ready) {
-                            $chat.focus();
-                            return false;
-                        }
-                    }
-                    if(key === 32) { // Space
-                        // game.togglePathingGrid();
-                        return false;
-                    }
-                    if(key === 70) { // F
-                        // game.toggleDebugInfo();
-                        return false;
-                    }
-                    if(key === 27) { // ESC
-                        app.hideWindows();
-                        _.each(game.player.attackers, function(attacker) {
-                            attacker.stop();
-                        });
-                        return false;
-                    }
-                    if(key === 65) { // a
-                        // game.player.hit();
-                        return false;
-                    }
-                } else {
-                    if(key === 13 && game.ready) {
-                        $chat.focus();
-                        return false;
-                    }
-                }
-            });
-            
-            if(game.renderer.tablet) {
-                $('body').addClass('tablet');
+        // These also cover touch screens. The game reacts to a press, not to its release.
+        $('#foreground').bind('pointerdown', function(event) {
+            if(event.originalEvent.button) {
+                return; // not the left one
             }
+            game.renderer.touch = event.originalEvent.pointerType !== 'mouse';
+            app.setMouseCoordinates(event.originalEvent);
+            if(game.started) {
+                game.movecursor();
+                game.click();
+            }
+            app.hideWindows();
+        });
+
+        $(document).bind('pointermove', function(event) {
+            game.renderer.touch = event.originalEvent.pointerType !== 'mouse';
+            if(!game.renderer.touch) {
+                app.setMouseCoordinates(event.originalEvent);
+                if(game.started) {
+                    game.movecursor();
+                }
+            }
+        });
+        
+        $('#respawn').click(function() {
+            game.audioManager.playSound("revive");
+            game.restart();
+            $('body').removeClass('death');
+        });
+
+        $(document).keydown(function(e) {
+            if(e.which === 13) { // Enter
+                app.showChat();
+            } else if(e.which === 27) { // ESC
+                app.hideWindows();
+            }
+        });
+        
+        $('#chatinput').keydown(function(e) {
+            var $chat = $('#chatinput');
+
+            if(e.which === 13) {
+                if($chat.val() !== '' && game.player) {
+                    game.say($chat.val());
+                }
+                $chat.val('');
+                app.hideChat();
+                return false;
+            }
+            
+            if(e.which === 27) {
+                app.hideChat();
+                return false;
+            }
+        });
+        
+        $('#mutebutton').click(function() {
+            game.audioManager.toggle();
         });
     };
     
-    initApp();
+    $(document).ready(function() {
+        app = new App();
+        net = new Net(window.webxdc, function() { return startServer(game.map.serverMap); }, function() { return document.hidden; });
+        
+        document.addEventListener('visibilitychange', function() {
+            if(document.hidden) {
+                app.storage.flush();
+            }
+        });
+        window.addEventListener('pagehide', function() {
+            net.leave();
+            app.storage.flush();
+        });
+        window.addEventListener('pageshow', function(event) {
+            if(event.persisted) {
+                window.location.reload(); // has left the game before
+            }
+        });
+        
+        initGame();
+        app.storage.load(function() {
+            initApp();
+            $('body').addClass('ready');
+        });
+    });
 });

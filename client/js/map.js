@@ -1,77 +1,33 @@
 
-define(['jquery', 'area'], function($, Area) {
+define(['area'], function(Area) {
     
     var Map = Class.extend({
-        init: function(loadMultiTilesheets, game) {
-            this.game = game;
-        	this.data = [];
-        	this.isLoaded = false;
-        	this.tilesetsLoaded = false;
-        	this.mapLoaded = false;
-        	this.loadMultiTilesheets = loadMultiTilesheets;
-        	
-        	var useWorker = !(this.game.renderer.mobile || this.game.renderer.tablet);
-
-        	this._loadMap(useWorker);
-        	this._initTilesets();
-        },
-        
-        _checkReady: function() {
-            if(this.tilesetsLoaded && this.mapLoaded) {
-                this.isLoaded = true;
-                if(this.ready_func) {
-        	    	this.ready_func();
-        	    }
-        	}
-        },
-
-        _loadMap: function(useWorker) {
-        	var self = this,
-        	    filepath = "maps/world_client.json";
-        	
-        	if(useWorker) {
-        	    log.info("Loading map with web worker.");
-                var worker = new Worker('js/mapworker.js');
-                worker.postMessage(1);
+        init: function() {
+            var self = this;
             
-                worker.onmessage = function(event) {
-                    var map = event.data;
-                    self._initMap(map);
-                    self.grid = map.grid;
-                    self.plateauGrid = map.plateauGrid;
-                    self.mapLoaded = true;
-                    self._checkReady();
-                };
-            } else {
-                log.info("Loading map via Ajax.");
-                $.get(filepath, function (data) {
-                    self._initMap(data);
-                    self._generateCollisionGrid();
-                    self._generatePlateauGrid();
-                    self.mapLoaded = true;
-                    self._checkReady();
-                }, 'json');
-            }        
+            this.isLoaded = false;
+            this.data = [];
+            this.tileset = new Image();
+            this.tileset.src = 'img/1/tilesheet.png';
+            
+            Promise.all([
+                this._loadJSON('maps/world_client.json'),
+                this._loadJSON('maps/world_server.json'),
+                this.tileset.decode()
+            ]).then(function(results) {
+                self._initMap(results[0]);
+                self._generateCollisionGrid();
+                self._generatePlateauGrid();
+                self.serverMap = results[1]; // in case this player hosts the world
+                self.isLoaded = true;
+                self.ready_func();
+            });
         },
         
-        _initTilesets: function() {
-            var tileset1, tileset2, tileset3;
-            
-            if(!this.loadMultiTilesheets) {
-                this.tilesetCount = 1;
-                tileset1 = this._loadTileset('img/1/tilesheet.png');
-            } else {
-                if(this.game.renderer.mobile || this.game.renderer.tablet) {
-                    this.tilesetCount = 1;
-                    tileset2 = this._loadTileset('img/2/tilesheet.png');
-                } else {
-                    this.tilesetCount = 2;
-                    tileset2 = this._loadTileset('img/2/tilesheet.png');
-                    tileset3 = this._loadTileset('img/3/tilesheet.png');
-                }
-            }
-        
-            this.tilesets = [tileset1, tileset2, tileset3];
+        _loadJSON: function(filepath) {
+            return fetch(filepath).then(function(response) {
+                return response.json();
+            });
         },
 
         _initMap: function(map) {
@@ -122,32 +78,6 @@ define(['jquery', 'area'], function($, Area) {
             return doors;
         },
 
-        _loadTileset: function(filepath) {
-        	var self = this;
-    	    var tileset = new Image();
-    	
-        	tileset.src = filepath;
-    
-            log.info("Loading tileset: "+filepath);
-    
-        	tileset.onload = function() {
-                if(tileset.width % self.tilesize > 0) {
-                    throw Error("Tileset size should be a multiple of "+ self.tilesize);
-                }
-                log.info("Map tileset loaded.");
-            
-                self.tilesetCount -= 1;
-                if(self.tilesetCount === 0) {
-                    log.debug("All map tilesets loaded.")
-                    
-            		self.tilesetsLoaded = true;
-            		self._checkReady();
-            	}
-        	};
-    	
-        	return tileset;
-        },
-
         ready: function(f) {
         	this.ready_func = f;
         },
@@ -189,16 +119,9 @@ define(['jquery', 'area'], function($, Area) {
         },
         
         _generateCollisionGrid: function() {
-            var tileIndex = 0,
-                self = this;
+            var self = this;
 
-            this.grid = [];
-            for(var	j, i = 0; i < this.height; i++) {
-                this.grid[i] = [];
-                for(j = 0; j < this.width; j++) {
-                    this.grid[i][j] = 0;
-                }
-            }
+            this.grid = this._createGrid();
 
             _.each(this.collisions, function(tileIndex) {
                 var pos = self.tileIndexToGridPosition(tileIndex+1);
@@ -215,21 +138,25 @@ define(['jquery', 'area'], function($, Area) {
         },
 
         _generatePlateauGrid: function() {
-            var tileIndex = 0;
+            var self = this;
 
-            this.plateauGrid = [];
-            for(var	j, i = 0; i < this.height; i++) {
-                this.plateauGrid[i] = [];
-                for(j = 0; j < this.width; j++) {
-                    if(_.include(this.plateau, tileIndex)) {
-                        this.plateauGrid[i][j] = 1;
-                    } else {
-                        this.plateauGrid[i][j] = 0;
-                    }
-                    tileIndex += 1;
+            this.plateauGrid = this._createGrid();
+            _.each(this.plateau, function(tileIndex) {
+                self.plateauGrid[Math.floor(tileIndex / self.width)][tileIndex % self.width] = 1;
+            });
+            log.info("Plateau grid generated.");
+        },
+        
+        _createGrid: function() {
+            var grid = [];
+            
+            for(var i = 0; i < this.height; i++) {
+                grid[i] = [];
+                for(var j = 0; j < this.width; j++) {
+                    grid[i][j] = 0;
                 }
             }
-            log.info("Plateau grid generated.");
+            return grid;
         },
     
         /**

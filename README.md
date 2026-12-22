@@ -3,11 +3,25 @@ BrowserQuest
 
 BrowserQuest is a HTML5/JavaScript multiplayer game experiment.
 
+This is a port to [webxdc](https://webxdc.org): the game is a single `.xdc` file that runs inside a chat, without any server.
+Everyone in the chat who has it open plays in the same world.
+
+
+Building
+--------
+
+    python3 build.py
+
+creates `browserquest.xdc`. Python 3 is all it needs. Attach the file to a chat in Delta Chat or another messenger that supports webxdc.
+
+`npm test` builds the app and checks the multiplayer part (needs nodejs, but no packages).
+To try it with several players in a browser: `npx webxdc-dev run dist`.
+
 
 Documentation
 -------------
 
-Documentation is located in client and server directories.
+See [client/README.md](client/README.md), [server/README.md](server/README.md) and [tools/maps/README.md](tools/maps/README.md).
 
 
 License

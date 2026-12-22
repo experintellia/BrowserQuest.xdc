@@ -1,11 +1,12 @@
 
-define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory, BISON) {
+define(['player', 'entityfactory'], function(Player, EntityFactory) {
 
     var GameClient = Class.extend({
-        init: function(host, port) {
-            this.connection = null;
-            this.host = host;
-            this.port = port;
+        /**
+         * @param {Net} net Connects this client to the player who hosts the world, see net.js
+         */
+        init: function(net) {
+            this.net = net;
     
             this.connected_callback = null;
             this.spawn_callback = null;
@@ -32,7 +33,6 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
             this.handlers[Types.Messages.HP] = this.receiveHitPoints;
             this.handlers[Types.Messages.BLINK] = this.receiveBlink;
         
-            this.useBison = false;
             this.enable();
         },
     
@@ -44,101 +44,31 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
             this.isListening = false;
         },
         
-        connect: function(dispatcherMode) {
-            var url = "ws://"+ this.host +":"+ this.port +"/",
-                self = this;
+        connect: function() {
+            var self = this;
             
-            log.info("Trying to connect to server : "+url);
-
-            if(window.MozWebSocket) {
-                this.connection = new MozWebSocket(url);
-            } else {
-                this.connection = new WebSocket(url);
-            }
-            
-            if(dispatcherMode) {
-                this.connection.onmessage = function(e) {
-                    var reply = JSON.parse(e.data);
-
-                    if(reply.status === 'OK') {
-                        self.dispatched_callback(reply.host, reply.port);
-                    } else if(reply.status === 'FULL') {
-                        alert("BrowserQuest is currently at maximum player population. Please retry later.");
-                    } else {
-                        alert("Unknown error while connecting to BrowserQuest.");
-                    }
-                };
-            } else {
-                this.connection.onopen = function(e) {
-                    log.info("Connected to server "+self.host+":"+self.port);
-                };
-
-                this.connection.onmessage = function(e) {
-                    if(e.data === "go") {
-                        if(self.connected_callback) {
-                            self.connected_callback();
-                        }
-                        return;
-                    }
-                    if(e.data === 'timeout') {
-                        self.isTimeout = true;
-                        return;
-                    }
-                    
-                    self.receiveMessage(e.data);
-                };
-
-                this.connection.onerror = function(e) {
-                    log.error(e, true);
-                };
-
-                this.connection.onclose = function() {
-                    log.debug("Connection closed");
-                    $('#container').addClass('error');
-                    
-                    if(self.disconnected_callback) {
-                        if(self.isTimeout) {
-                            self.disconnected_callback("You have been disconnected for being inactive for too long");
-                        } else {
-                            self.disconnected_callback("The connection to BrowserQuest has been lost");
-                        }
-                    }
-                };
-            }
+            this.net.onMessage(function(message) {
+                if(message === "go") {
+                    self.connected_callback();
+                } else {
+                    self.receiveMessage(message);
+                }
+            });
+            this.net.connect();
         },
 
         sendMessage: function(json) {
-            var data;
-            if(this.connection.readyState === 1) {
-                if(this.useBison) {
-                    data = BISON.encode(json);
-                } else {
-                    data = JSON.stringify(json);
-                }
-                this.connection.send(data);
-            }
+            this.net.send(json);
         },
 
-        receiveMessage: function(message) {
-            var data, action;
-        
-            if(this.isListening) {
-                if(this.useBison) {
-                    data = BISON.decode(message);
+        receiveMessage: function(data) {
+            if(this.isListening && data instanceof Array) {
+                if(data[0] instanceof Array) {
+                    // Multiple actions received
+                    this.receiveActionBatch(data);
                 } else {
-                    data = JSON.parse(message);
-                }
-
-                log.debug("data: " + message);
-
-                if(data instanceof Array) {
-                    if(data[0] instanceof Array) {
-                        // Multiple actions received
-                        this.receiveActionBatch(data);
-                    } else {
-                        // Only one action received
-                        this.receiveAction(data);
-                    }
+                    // Only one action received
+                    this.receiveAction(data);
                 }
             }
         },
@@ -166,10 +96,11 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
                 name = data[2],
                 x = data[3],
                 y = data[4],
-                hp = data[5];
+                maxHp = data[5],
+                hp = data[6];
         
             if(this.welcome_callback) {
-                this.welcome_callback(id, name, x, y, hp);
+                this.welcome_callback(id, name, x, y, maxHp, hp);
             }
         },
     
@@ -318,17 +249,14 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
             var id = data[1],
                 dmg = data[2];
         
-            if(this.dmg_callback) {
+            if(this.dmg_callback) {
                 this.dmg_callback(id, dmg);
             }
         },
     
         receivePopulation: function(data) {
-            var worldPlayers = data[1],
-                totalPlayers = data[2];
-        
-            if(this.population_callback) {
-                this.population_callback(worldPlayers, totalPlayers);
+            if(this.population_callback) {
+                this.population_callback(data[1]);
             }
         },
     
@@ -372,18 +300,10 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
             }
         },
         
-        onDispatched: function(callback) {
-            this.dispatched_callback = callback;
-        },
-
         onConnected: function(callback) {
             this.connected_callback = callback;
         },
         
-        onDisconnected: function(callback) {
-            this.disconnected_callback = callback;
-        },
-
         onWelcome: function(callback) {
             this.welcome_callback = callback;
         },
@@ -464,11 +384,19 @@ define(['player', 'entityfactory', 'lib/bison'], function(Player, EntityFactory,
             this.blink_callback = callback;
         },
 
-        sendHello: function(player) {
+        /**
+         * A player who is already in the game and moves to another host also has a
+         * position and hit points. Otherwise these are 0 and the server decides.
+         */
+        sendHello: function(player, checkpointId) {
             this.sendMessage([Types.Messages.HELLO,
                               player.name,
                               Types.getKindFromString(player.getSpriteName()),
-                              Types.getKindFromString(player.getWeaponName())]);
+                              Types.getKindFromString(player.getWeaponName()),
+                              player.gridX,
+                              player.gridY,
+                              player.hitPoints,
+                              checkpointId]);
         },
 
         sendMove: function(x, y) {

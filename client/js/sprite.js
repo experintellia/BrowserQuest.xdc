@@ -1,10 +1,9 @@
 
-define(['jquery', 'animation', 'sprites'], function($, Animation, sprites) {
+define(['animation', 'sprites'], function(Animation, sprites) {
 
     var Sprite = Class.extend({
-        init: function(name, scale) {
+        init: function(name) {
         	this.name = name;
-        	this.scale = scale;
         	this.isLoaded = false;
         	this.offsetX = 0;
         	this.offsetY = 0;
@@ -13,7 +12,7 @@ define(['jquery', 'animation', 'sprites'], function($, Animation, sprites) {
         
         loadJSON: function(data) {
     		this.id = data.id;
-    		this.filepath = "img/" + this.scale + "/" + this.id + ".png";
+    		this.filepath = "img/1/" + this.id + ".png";
     		this.animationData = data.animations;
     		this.width = data.width;
     		this.height = data.height;
@@ -95,13 +94,13 @@ define(['jquery', 'animation', 'sprites'], function($, Animation, sprites) {
     	        ctx = canvas.getContext('2d'),
     	        width = this.image.width,
     		    height = this.image.height,
-    	        spriteData, finalData, data;
+    	        spriteData, finalData, data, fdata;
 	    
     	    canvas.width = width;
     	    canvas.height = height;
     	    ctx.drawImage(this.image, 0, 0, width, height);
-    	    data = ctx.getImageData(0, 0, width, height).data;
     	    finalData = ctx.getImageData(0, 0, width, height);
+    	    data = new Uint8ClampedArray(finalData.data);
     	    fdata = finalData.data;
 	    
     	    var getIndex = function(x, y) {

@@ -1,29 +1,12 @@
 
-var cls = require('./lib/class')
-    path = require('path'),
-    fs = require('fs'),
+var cls = require('./lib/class'),
     _ = require('underscore'),
     Utils = require('./utils'),
     Checkpoint = require('./checkpoint');
 
 module.exports = Map = cls.Class.extend({    
-    init: function(filepath) {
-    	var self = this;
-    
+    init: function() {
     	this.isLoaded = false;
-    
-    	path.exists(filepath, function(exists) {
-            if(!exists) {
-                log.error(filepath + " doesn't exist.");
-                return;
-            }
-        
-            fs.readFile(filepath, function(err, file) {
-                var json = JSON.parse(file.toString());
-            
-                self.initMap(json);
-            });
-        });
     },
 
     initMap: function(map) {
@@ -80,17 +63,14 @@ module.exports = Map = cls.Class.extend({
         this.grid = [];
     
         if(this.isLoaded) {
-            var tileIndex = 0;
             for(var	j, i = 0; i < this.height; i++) {
                 this.grid[i] = [];
                 for(j = 0; j < this.width; j++) {
-                    if(_.include(this.collisions, tileIndex)) {
-                        this.grid[i][j] = 1;
-                    } else {
-                        this.grid[i][j] = 0;
-                    }
-                    tileIndex += 1;
+                    this.grid[i][j] = 0;
                 }
+            }
+            for(var k = 0; k < this.collisions.length; k++) {
+                this.grid[Math.floor(this.collisions[k] / this.width)][this.collisions[k] % this.width] = 1;
             }
             //log.info("Collision grid generated.");
         }

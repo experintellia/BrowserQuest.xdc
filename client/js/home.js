@@ -1,4 +1,3 @@
-
-define(['lib/class', 'lib/underscore.min', 'lib/stacktrace', 'util'], function() {
+define(['lib/class', 'lib/underscore.min', 'util'], function() {
     require(["main"]);
 });

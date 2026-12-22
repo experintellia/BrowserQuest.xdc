@@ -1,6 +1,6 @@
 
-define(['camera', 'item', 'character', 'player', 'timer'], 
-function(Camera, Item, Character, Player, Timer) {
+define(['camera', 'item', 'character', 'player'], 
+function(Camera, Item, Character, Player) {
 
     var Renderer = Class.extend({
         init: function(game, canvas, background, foreground) {
@@ -16,10 +16,9 @@ function(Camera, Item, Character, Player, Timer) {
             this.initFPS();
             this.tilesize = 16;
         
-            this.upscaledRendering = this.context.mozImageSmoothingEnabled !== undefined;
-            this.supportsSilhouettes = this.upscaledRendering;
+            this.touch = window.matchMedia("(hover: none)").matches; // whether the last input came from a finger, which needs no cursor
         
-            this.rescale(this.getScaleFactor());
+            this.rescale();
         
             this.lastTime = new Date();
             this.frameCount = 0;
@@ -29,10 +28,6 @@ function(Camera, Item, Character, Player, Timer) {
         
             this.animatedTileCount = 0;
             this.highTileCount = 0;
-        
-            this.tablet = Detect.isTablet(window.innerWidth);
-            
-            this.fixFlickeringTimer = new Timer(100);
         },
     
         getWidth: function() {
@@ -47,76 +42,48 @@ function(Camera, Item, Character, Player, Timer) {
             this.tileset = tileset;
         },
     
-        getScaleFactor: function() {
-            var w = window.innerWidth,
-                h = window.innerHeight,
-                scale;
-        
-            this.mobile = false;
-        
-            if(w <= 1000) {
-                scale = 2;
-                this.mobile = true;
+        /**
+         * Chooses the size of the game area. The media queries are the same as in the stylesheets.
+         *
+         * @returns {Boolean} Whether anything has changed.
+         */
+        rescale: function() {
+            var before = [this.scale, this.mobile, this.portrait].join();
+            
+            this.mobile = window.matchMedia("(max-width: 800px), (max-height: 500px)").matches;
+            this.portrait = this.mobile && window.matchMedia("(max-aspect-ratio: 1/1)").matches;
+            this.scale = window.matchMedia("(min-width: 1501px) and (min-height: 871px)").matches ? 3 : 2;
+            
+            if([this.scale, this.mobile, this.portrait].join() === before) {
+                return false;
             }
-            else if(w <= 1500 || h <= 870) {
-                scale = 2;
-            }
-            else {
-                scale = 3;
-            }
-        
-            return scale;
-        },
-    
-        rescale: function(factor) {
-            this.scale = this.getScaleFactor();
-        
             this.createCamera();
-        
-            this.context.mozImageSmoothingEnabled = false;
-            this.background.mozImageSmoothingEnabled = false;
-            this.foreground.mozImageSmoothingEnabled = false;
-        
             this.initFont();
-            this.initFPS();
-        
-            if(!this.upscaledRendering && this.game.map && this.game.map.tilesets) {
-                this.setTileset(this.game.map.tilesets[this.scale - 1]);
-            }
-            if(this.game.renderer) {
-                this.game.setSpriteScale(this.scale);
-            }
+            return true;
         },
 
         createCamera: function() {
+            var self = this;
+            
             this.camera = new Camera(this);
-            this.camera.rescale();
         
-            this.canvas.width = this.camera.gridW * this.tilesize * this.scale;
-            this.canvas.height = this.camera.gridH * this.tilesize * this.scale;
-            log.debug("#entities set to "+this.canvas.width+" x "+this.canvas.height);
-        
-            this.backcanvas.width = this.canvas.width;
-            this.backcanvas.height = this.canvas.height;
-            log.debug("#background set to "+this.backcanvas.width+" x "+this.backcanvas.height);
-        
-            this.forecanvas.width = this.canvas.width;
-            this.forecanvas.height = this.canvas.height;
-            log.debug("#foreground set to "+this.forecanvas.width+" x "+this.forecanvas.height);
+            _.each([this.context, this.background, this.foreground], function(ctx) {
+                ctx.canvas.width = self.camera.gridW * self.tilesize * self.scale;
+                ctx.canvas.height = self.camera.gridH * self.tilesize * self.scale;
+                ctx.imageSmoothingEnabled = false; // is reset by resizing the canvas
+            });
         },
     
         initFPS: function() {
-            this.FPS = this.mobile ? 50 : 50;
+            this.FPS = 50;
         },
     
         initFont: function() {
             var fontsize;
         
             switch(this.scale) {
-                case 1:
-                    fontsize = 10; break;
                 case 2:
-                    fontsize = Detect.isWindows() ? 10 : 13; break;
+                    fontsize = 13; break;
                 case 3:
                     fontsize = 20;
             }
@@ -136,8 +103,6 @@ function(Camera, Item, Character, Player, Timer) {
             var strokeSize;
         
             switch(this.scale) {
-                case 1:
-                    strokeSize = 3; break;
                 case 2:
                     strokeSize = 3; break;
                 case 3:
@@ -224,41 +189,19 @@ function(Camera, Item, Character, Player, Timer) {
 
         drawSelectedCell: function() {
             var sprite = this.game.cursors["target"],
-                anim = this.game.targetAnimation,
-                os = this.upscaledRendering ? 1 : this.scale,
-                ds = this.upscaledRendering ? this.scale : 1;
+                anim = this.game.targetAnimation;
         
-            if(this.game.selectedCellVisible) {
-                if(this.mobile || this.tablet) {
-                    if(this.game.drawTarget) {
-                        var x = this.game.selectedX,
-                            y = this.game.selectedY;
-                        
-                        this.drawCellHighlight(this.game.selectedX, this.game.selectedY, "rgb(51, 255, 0)");
-                        this.lastTargetPos = { x: x,
-                                               y: y };
-                        this.game.drawTarget = false;
-                    }
-                } else {
-                    if(sprite && anim) {
-                        var	frame = anim.currentFrame,
-                            s = this.scale,
-                            x = frame.x * os,
-                            y = frame.y * os,
-                            w = sprite.width * os,
-                            h = sprite.height * os,
-                            ts = 16,
-                            dx = this.game.selectedX * ts * s,
-                            dy = this.game.selectedY * ts * s,
-                            dw = w * ds,
-                            dh = h * ds;
+            if(this.game.selectedCellVisible && sprite && anim) {
+                var frame = anim.currentFrame,
+                    s = this.scale,
+                    w = sprite.width,
+                    h = sprite.height,
+                    ts = 16;
 
-                        this.context.save();
-                        this.context.translate(dx, dy);
-                        this.context.drawImage(sprite.image, x, y, w, h, 0, 0, dw, dh);
-                        this.context.restore();
-                    }
-                }
+                this.context.drawImage(sprite.image, frame.x, frame.y, w, h,
+                                       this.game.selectedX * ts * s,
+                                       this.game.selectedY * ts * s,
+                                       w * s, h * s);
             }
         },
     
@@ -271,18 +214,16 @@ function(Camera, Item, Character, Player, Timer) {
         drawCursor: function() {
             var mx = this.game.mouse.x,
                 my = this.game.mouse.y,
-                s = this.scale,
-                os = this.upscaledRendering ? 1 : this.scale;
+                s = this.scale;
         
             this.context.save();
             if(this.game.currentCursor && this.game.currentCursor.isLoaded) {
-                this.context.drawImage(this.game.currentCursor.image, 0, 0, 14 * os, 14 * os, mx, my, 14*s, 14*s);
+                this.context.drawImage(this.game.currentCursor.image, 0, 0, 14, 14, mx, my, 14*s, 14*s);
             }
             this.context.restore();
         },
 
         drawScaledImage: function(ctx, image, x, y, w, h, dx, dy) {
-            var s = this.upscaledRendering ? 1 : this.scale;
             _.each(arguments, function(arg) {
                 if(_.isUndefined(arg) || _.isNaN(arg) || _.isNull(arg) || arg < 0) {
                     log.error("x:"+x+" y:"+y+" w:"+w+" h:"+h+" dx:"+dx+" dy:"+dy, true);
@@ -291,10 +232,10 @@ function(Camera, Item, Character, Player, Timer) {
             });
         
             ctx.drawImage(image,
-                          x * s,
-                          y * s,
-                          w * s,
-                          h * s,
+                          x,
+                          y,
+                          w,
+                          h,
                           dx * this.scale,
                           dy * this.scale,
                           w * this.scale,
@@ -302,12 +243,11 @@ function(Camera, Item, Character, Player, Timer) {
         },
 
         drawTile: function(ctx, tileid, tileset, setW, gridW, cellid) {
-            var s = this.upscaledRendering ? 1 : this.scale;
             if(tileid !== -1) { // -1 when tile is empty in Tiled. Don't attempt to draw it.
                 this.drawScaledImage(ctx,
                                      tileset,
-                                     getX(tileid + 1, (setW / s)) * this.tilesize,
-                                     Math.floor(tileid / (setW / s)) * this.tilesize,
+                                     getX(tileid + 1, setW) * this.tilesize,
+                                     Math.floor(tileid / setW) * this.tilesize,
                                      this.tilesize,
                                      this.tilesize,
                                      getX(cellid + 1, gridW) * this.tilesize,
@@ -329,32 +269,28 @@ function(Camera, Item, Character, Player, Timer) {
         drawEntity: function(entity) {
             var sprite = entity.sprite,
                 shadow = this.game.shadows["small"],
-                anim = entity.currentAnimation,
-                os = this.upscaledRendering ? 1 : this.scale,
-                ds = this.upscaledRendering ? this.scale : 1;
+                anim = entity.currentAnimation;
         
             if(anim && sprite) {
                 var	frame = anim.currentFrame,
                     s = this.scale,
-                    x = frame.x * os,
-                    y = frame.y * os,
-                    w = sprite.width * os,
-                    h = sprite.height * os,
+                    x = frame.x,
+                    y = frame.y,
+                    w = sprite.width,
+                    h = sprite.height,
                     ox = sprite.offsetX * s,
                     oy = sprite.offsetY * s,
                     dx = entity.x * s,
                     dy = entity.y * s,
-                    dw = w * ds,
-                    dh = h * ds;
+                    dw = w * s,
+                    dh = h * s;
             
                 if(entity.isFading) {
                     this.context.save();
                     this.context.globalAlpha = entity.fadingAlpha;
                 }
             
-                if(!this.mobile && !this.tablet) {
-                    this.drawEntityName(entity);
-                }
+                this.drawEntityName(entity);
             
                 this.context.save();
                 if(entity.flipSpriteX) {
@@ -371,10 +307,10 @@ function(Camera, Item, Character, Player, Timer) {
             
                 if(entity.isVisible()) {
                     if(entity.hasShadow()) {
-                        this.context.drawImage(shadow.image, 0, 0, shadow.width * os, shadow.height * os,
+                        this.context.drawImage(shadow.image, 0, 0, shadow.width, shadow.height,
                                                0,
-                                               entity.shadowOffsetY * ds,
-                                               shadow.width * os * ds, shadow.height * os * ds);
+                                               entity.shadowOffsetY * s,
+                                               shadow.width * s, shadow.height * s);
                     }
                 
                     this.context.drawImage(sprite.image, x, y, w, h, ox, oy, dw, dh);
@@ -383,15 +319,15 @@ function(Camera, Item, Character, Player, Timer) {
                         var sparks = this.game.sprites["sparks"],
                             anim = this.game.sparksAnimation,
                             frame = anim.currentFrame,
-                            sx = sparks.width * frame.index * os,
-                            sy = sparks.height * anim.row * os,
-                            sw = sparks.width * os,
-                            sh = sparks.width * os;
+                            sx = sparks.width * frame.index,
+                            sy = sparks.height * anim.row,
+                            sw = sparks.width,
+                            sh = sparks.width;
 
                         this.context.drawImage(sparks.image, sx, sy, sw, sh,
                                                sparks.offsetX * s,
                                                sparks.offsetY * s,
-                                               sw * ds, sh * ds);
+                                               sw * s, sh * s);
                     }
                 }
             
@@ -400,16 +336,16 @@ function(Camera, Item, Character, Player, Timer) {
         
                     if(weapon) {
                         var weaponAnimData = weapon.animationData[anim.name],
-                            index = frame.index < weaponAnimData.length ? frame.index : frame.index % weaponAnimData.length;
-                            wx = weapon.width * index * os,
-                            wy = weapon.height * anim.row * os,
-                            ww = weapon.width * os,
-                            wh = weapon.height * os;
+                            index = frame.index < weaponAnimData.length ? frame.index : frame.index % weaponAnimData.length,
+                            wx = weapon.width * index,
+                            wy = weapon.height * anim.row,
+                            ww = weapon.width,
+                            wh = weapon.height;
 
                         this.context.drawImage(weapon.image, wx, wy, ww, wh,
                                                weapon.offsetX * s,
                                                weapon.offsetY * s,
-                                               ww * ds, wh * ds);
+                                               ww * s, wh * s);
                     }
                 }
             
@@ -421,134 +357,14 @@ function(Camera, Item, Character, Player, Timer) {
             }
         },
 
-        drawEntities: function(dirtyOnly) {
+        drawEntities: function() {
             var self = this;
         
             this.game.forEachVisibleEntityByDepth(function(entity) {
                 if(entity.isLoaded) {
-                    if(dirtyOnly) {
-                        if(entity.isDirty) {
-                            self.drawEntity(entity);
-                            
-                            entity.isDirty = false;
-                            entity.oldDirtyRect = entity.dirtyRect;
-                            entity.dirtyRect = null;
-                        }
-                    } else {
-                        self.drawEntity(entity);
-                    }
+                    self.drawEntity(entity);
                 }
             });
-        },
-        
-        drawDirtyEntities: function() {
-            this.drawEntities(true);
-        },
-        
-        clearDirtyRect: function(r) {
-            this.context.clearRect(r.x, r.y, r.w, r.h);
-        },
-    
-        clearDirtyRects: function() {
-            var self = this,
-                count = 0;
-            
-            this.game.forEachVisibleEntityByDepth(function(entity) {
-                if(entity.isDirty && entity.oldDirtyRect) {
-                    self.clearDirtyRect(entity.oldDirtyRect);
-                    count += 1;
-                }
-            });
-            
-            this.game.forEachAnimatedTile(function(tile) {
-                if(tile.isDirty) {
-                    self.clearDirtyRect(tile.dirtyRect);
-                    count += 1;
-                }
-            });
-            
-            if(this.game.clearTarget && this.lastTargetPos) {
-                var last = this.lastTargetPos;
-                    rect = this.getTargetBoundingRect(last.x, last.y);
-                
-                this.clearDirtyRect(rect);
-                this.game.clearTarget = false;
-                count += 1;
-            }
-            
-            if(count > 0) {
-                //log.debug("count:"+count);
-            }
-        },
-        
-        getEntityBoundingRect: function(entity) {
-            var rect = {},
-                s = this.scale,
-                spr;
-                
-            if(entity instanceof Player && entity.hasWeapon()) {
-                var weapon = this.game.sprites[entity.getWeaponName()];
-                spr = weapon;
-            } else {
-                spr = entity.sprite;
-            }
-    
-            if(spr) {
-                rect.x = (entity.x + spr.offsetX - this.camera.x) * s;
-                rect.y = (entity.y + spr.offsetY - this.camera.y) * s;
-                rect.w = spr.width * s;
-                rect.h = spr.height * s;
-                rect.left = rect.x;
-                rect.right = rect.x + rect.w;
-                rect.top = rect.y;
-                rect.bottom = rect.y + rect.h;
-            }
-            return rect;
-        },
-        
-        getTileBoundingRect: function(tile) {
-            var rect = {},
-                gridW = this.game.map.width,
-                s = this.scale,
-                ts = this.tilesize,
-                cellid = tile.index;
-            
-            rect.x = ((getX(cellid + 1, gridW) * ts) - this.camera.x) * s;
-            rect.y = ((Math.floor(cellid / gridW) * ts) - this.camera.y) * s;
-            rect.w = ts * s;
-            rect.h = ts * s;
-            rect.left = rect.x;
-            rect.right = rect.x + rect.w;
-            rect.top = rect.y;
-            rect.bottom = rect.y + rect.h;
-            
-            return rect;
-        },
-        
-        getTargetBoundingRect: function(x, y) {
-            var rect = {},
-                s = this.scale,
-                ts = this.tilesize,
-                tx = x || this.game.selectedX,
-                ty = y || this.game.selectedY;
-            
-            rect.x = ((tx * ts) - this.camera.x) * s;
-            rect.y = ((ty * ts) - this.camera.y) * s;
-            rect.w = ts * s;
-            rect.h = ts * s;
-            rect.left = rect.x;
-            rect.right = rect.x + rect.w;
-            rect.top = rect.y;
-            rect.bottom = rect.y + rect.h;
-            
-            return rect;
-        },
-        
-        isIntersecting: function(rect1, rect2) {
-            return !((rect2.left > rect1.right) ||
-                     (rect2.right < rect1.left) ||
-                     (rect2.top > rect1.bottom) ||
-                     (rect2.bottom < rect1.top));
         },
         
         drawEntityName: function(entity) {
@@ -576,27 +392,16 @@ function(Camera, Item, Character, Player, Timer) {
             }, 1);
         },
     
-        drawAnimatedTiles: function(dirtyOnly) {
+        drawAnimatedTiles: function() {
             var self = this,
                 m = this.game.map,
                 tilesetwidth = this.tileset.width / m.tilesize;
         
             this.animatedTileCount = 0;
             this.game.forEachAnimatedTile(function (tile) {
-                if(dirtyOnly) {
-                    if(tile.isDirty) {
-                        self.drawTile(self.context, tile.id, self.tileset, tilesetwidth, m.width, tile.index);
-                        tile.isDirty = false;
-                    }
-                } else {
-                    self.drawTile(self.context, tile.id, self.tileset, tilesetwidth, m.width, tile.index);
-                    self.animatedTileCount += 1;
-                }
+                self.drawTile(self.context, tile.id, self.tileset, tilesetwidth, m.width, tile.index);
+                self.animatedTileCount += 1;
             });
-        },
-        
-        drawDirtyAnimatedTiles: function() {
-            this.drawAnimatedTiles(true);
         },
     
         drawHighTiles: function(ctx) {
@@ -668,28 +473,27 @@ function(Camera, Item, Character, Player, Timer) {
         getPlayerImage: function() {
             var canvas = document.createElement('canvas'),
     	        ctx = canvas.getContext('2d'),
-    	        os = this.upscaledRendering ? 1 : this.scale,
     	        player = this.game.player,
     	        sprite = player.getArmorSprite(),
     	        spriteAnim = sprite.animationData["idle_down"],
     	        // character
     	        row = spriteAnim.row,
-                w = sprite.width * os,
-                h = sprite.height * os,
+                w = sprite.width,
+                h = sprite.height,
     	        y = row * h,
     	        // weapon
     	        weapon = this.game.sprites[this.game.player.getWeaponName()],
-    	        ww = weapon.width * os,
-    	        wh = weapon.height * os,
+    	        ww = weapon.width,
+    	        wh = weapon.height,
     	        wy = wh * row,
-    	        offsetX = (weapon.offsetX - sprite.offsetX) * os,
-    	        offsetY = (weapon.offsetY - sprite.offsetY) * os,
+    	        offsetX = (weapon.offsetX - sprite.offsetX),
+    	        offsetY = (weapon.offsetY - sprite.offsetY),
     	        // shadow
     	        shadow = this.game.shadows["small"],
-    	        sw = shadow.width * os,
-    	        sh = shadow.height * os,
-    	        ox = -sprite.offsetX * os;
-    	        oy = -sprite.offsetY * os;
+    	        sw = shadow.width,
+    	        sh = shadow.height,
+    	        ox = -sprite.offsetX,
+    	        oy = -sprite.offsetY;
 	    
     	    canvas.width = w;
     	    canvas.height = h;
@@ -707,26 +511,9 @@ function(Camera, Item, Character, Player, Timer) {
                 this.setCameraView(this.background);
                 this.drawTerrain();
             this.background.restore();
-        
-            if(this.mobile || this.tablet) {
-                this.clearScreen(this.foreground);
-                this.foreground.save();
-                    this.setCameraView(this.foreground);
-                    this.drawHighTiles(this.foreground);
-                this.foreground.restore();
-            }
         },
 
         renderFrame: function() {
-            if(this.mobile || this.tablet) {
-                this.renderFrameMobile();
-            }
-            else {
-                this.renderFrameDesktop();
-            }
-        },
-    
-        renderFrameDesktop: function() {
             this.clearScreen(this.context);
         
             this.context.save();
@@ -735,7 +522,9 @@ function(Camera, Item, Character, Player, Timer) {
             
                 if(this.game.started) {
                     this.drawSelectedCell();
-                    this.drawTargetCell();
+                    if(!this.touch) {
+                        this.drawTargetCell();
+                    }
                 }
 
                 //this.drawOccupiedCells();
@@ -746,29 +535,10 @@ function(Camera, Item, Character, Player, Timer) {
             this.context.restore();
         
             // Overlay UI elements
-            this.drawCursor();
-            this.drawDebugInfo();
-        },
-    
-        renderFrameMobile: function() {
-            this.clearDirtyRects();
-            this.preventFlickeringBug();
-
-            this.context.save();
-                this.setCameraView(this.context);
-                
-                this.drawDirtyAnimatedTiles();
-                this.drawSelectedCell();
-                this.drawDirtyEntities();
-            this.context.restore();
-        },
-        
-        preventFlickeringBug: function() {
-            if(this.fixFlickeringTimer.isOver(this.game.currentTime)) {
-                this.background.fillRect(0, 0, 0, 0);
-                this.context.fillRect(0, 0, 0, 0);
-                this.foreground.fillRect(0, 0, 0, 0);
+            if(!this.touch) {
+                this.drawCursor();
             }
+            this.drawDebugInfo();
         }
     });
 

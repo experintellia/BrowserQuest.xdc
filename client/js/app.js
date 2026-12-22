@@ -8,7 +8,7 @@ define(['jquery', 'storage'], function($, Storage) {
             this.previousState = null;
             this.isParchmentReady = true;
             this.ready = false;
-            this.storage = new Storage();
+            this.storage = new Storage(window.webxdc);
             this.watchNameInputInterval = setInterval(this.toggleButton.bind(this), 100);
             this.$playButton = $('.play'),
             this.$playDiv = $('.play div');
@@ -16,43 +16,31 @@ define(['jquery', 'storage'], function($, Storage) {
         
         setGame: function(game) {
             this.game = game;
-            this.isMobile = this.game.renderer.mobile;
-            this.isTablet = this.game.renderer.tablet;
-            this.isDesktop = !(this.isMobile || this.isTablet);
-            this.supportsWorkers = !!window.Worker;
             this.ready = true;
         },
     
-        center: function() {
-            window.scrollTo(0, 1);
+        isMobile: function() {
+            return this.game && this.game.renderer.mobile;
         },
         
         canStartGame: function() {
-            if(this.isDesktop) {
-                return (this.game && this.game.map && this.game.map.isLoaded);
-            } else {
-                return this.game;
-            }
+            return this.game && this.game.map && this.game.map.isLoaded;
         },
         
         tryStartingGame: function(username, starting_callback) {
             var self = this,
                 $play = this.$playButton;
             
-            if(username !== '') {
+            if(username !== '' && !this.isStarting) {
+                this.isStarting = true;
                 if(!this.ready || !this.canStartGame()) {
-                    if(!this.isMobile) {
-                        // on desktop and tablets, add a spinner to the play button
-                        $play.addClass('loading');
-                    }
+                    $play.addClass('loading');
                     this.$playDiv.unbind('click');
                     var watchCanStart = setInterval(function() {
                         log.debug("waiting...");
                         if(self.canStartGame()) {
                             setTimeout(function() {
-                                if(!self.isMobile) {
-                                    $play.removeClass('loading');
-                                }
+                                $play.removeClass('loading');
                             }, 1500);
                             clearInterval(watchCanStart);
                             self.startGame(username, starting_callback);
@@ -72,11 +60,6 @@ define(['jquery', 'storage'], function($, Storage) {
                 starting_callback();
             }
             this.hideIntro(function() {
-                if(!self.isDesktop) {
-                    // On mobile and tablet we load the map after the player has clicked
-                    // on the PLAY button instead of loading it in a web worker.
-                    self.game.loadMap();
-                }
                 self.start(username);
             });
         },
@@ -86,28 +69,7 @@ define(['jquery', 'storage'], function($, Storage) {
                 firstTimePlaying = !self.storage.hasAlreadyPlayed();
             
             if(username && !this.game.started) {
-                var optionsSet = false,
-                    config = this.config;
-
-                //>>includeStart("devHost", pragmas.devHost);
-                if(config.local) {
-                    log.debug("Starting game with local dev config.");
-                    this.game.setServerOptions(config.local.host, config.local.port, username);
-                } else {
-                    log.debug("Starting game with default dev config.");
-                    this.game.setServerOptions(config.dev.host, config.dev.port, username);
-                }
-                optionsSet = true;
-                //>>includeEnd("devHost");
-                
-                //>>includeStart("prodHost", pragmas.prodHost);
-                if(!optionsSet) {
-                    log.debug("Starting game with build config.");
-                    this.game.setServerOptions(config.build.host, config.build.port, username);
-                }
-                //>>includeEnd("prodHost");
-
-                this.center();
+                this.game.setUsername(username);
                 this.game.run(function() {
                     $('body').addClass('started');
                 	if(firstTimePlaying) {
@@ -118,30 +80,17 @@ define(['jquery', 'storage'], function($, Storage) {
         },
 
         setMouseCoordinates: function(event) {
-            var gamePos = $('#container').offset(),
-                scale = this.game.renderer.getScaleFactor(),
-                width = this.game.renderer.getWidth(),
-                height = this.game.renderer.getHeight(),
+            var canvas = this.game.renderer.forecanvas,
+                rect = canvas.getBoundingClientRect(), // is affected by fit()
+                ratio = canvas.width / rect.width,
                 mouse = this.game.mouse;
 
-            mouse.x = event.pageX - gamePos.left - (this.isMobile ? 0 : 5 * scale);
-        	mouse.y = event.pageY - gamePos.top - (this.isMobile ? 0 : 7 * scale);
-
-        	if(mouse.x <= 0) {
-        	    mouse.x = 0;
-        	} else if(mouse.x >= width) {
-        	    mouse.x = width - 1;
-        	}
-
-        	if(mouse.y <= 0) {
-        	    mouse.y = 0;
-        	} else if(mouse.y >= height) {
-        	    mouse.y = height - 1;
-        	}
+            mouse.x = Math.min(Math.max((event.clientX - rect.left) * ratio, 0), canvas.width - 1);
+            mouse.y = Math.min(Math.max((event.clientY - rect.top) * ratio, 0), canvas.height - 1);
         },
 
         initHealthBar: function() {
-            var scale = this.game.renderer.getScaleFactor(),
+            var scale = this.game.renderer.scale,
                 healthMaxWidth = $("#healthbar").width() - (12 * scale);
 
         	this.game.onPlayerHealthChange(function(hp, maxHp) {
@@ -212,6 +161,9 @@ define(['jquery', 'storage'], function($, Storage) {
         	    this.toggleInstructions();
         	    $('#helpbutton').removeClass('active');
         	}
+            if($('body').hasClass('about')) {
+                this.closeInGameAbout();
+            }
             this.resetPage();
             $('#achievements').toggleClass('active');
         },
@@ -230,9 +182,8 @@ define(['jquery', 'storage'], function($, Storage) {
         },
 
         initEquipmentIcons: function() {
-            var scale = this.game.renderer.getScaleFactor();
             var getIconPath = function(spriteName) {
-                    return 'img/'+ scale +'/item-' + spriteName + '.png';
+                    return 'img/1/item-' + spriteName + '.png';
                 },
                 weapon = this.game.player.getWeaponName(),
                 armor = this.game.player.getSpriteName(),
@@ -316,14 +267,7 @@ define(['jquery', 'storage'], function($, Storage) {
                 if(!achievement.hidden) {
                     self.setAchievementData($a, achievement.name, achievement.desc);
                 }
-                $a.find('.twitter').attr('href', 'http://twitter.com/share?url=http%3A%2F%2Fbrowserquest.mozilla.org&text=I%20unlocked%20the%20%27'+ achievement.name +'%27%20achievement%20on%20Mozilla%27s%20%23BrowserQuest%21&related=glecollinet:Creators%20of%20BrowserQuest%2Cwhatthefranck');
                 $a.show();
-                $a.find('a').click(function() {
-                     var url = $(this).attr('href');
-
-                    self.openPopup('twitter', url);
-                    return false;
-                });
     
                 if((count - 1) % 4 === 0) {
                     page++;
@@ -348,8 +292,8 @@ define(['jquery', 'storage'], function($, Storage) {
         },
 
         setAchievementData: function($el, name, desc) {
-            $el.find('.achievement-name').html(name);
-            $el.find('.achievement-description').html(desc);
+            $el.find('.achievement-name').text(name);
+            $el.find('.achievement-description').text(desc);
         },
 
         toggleCredits: function() {
@@ -383,6 +327,10 @@ define(['jquery', 'storage'], function($, Storage) {
             var currentState = $('#parchment').attr('class');
 
             if(this.game.started) {
+                if($('#achievements').hasClass('active')) {
+                    this.toggleAchievements();
+                    $('#achievementsbutton').removeClass('active');
+                }
                 $('#parchment').removeClass().addClass('about');
                 $('body').toggleClass('about');
                 if(!this.game.player) {
@@ -394,7 +342,7 @@ define(['jquery', 'storage'], function($, Storage) {
             } else {
                 if(currentState !== 'animate') {
                     if(currentState === 'about') {
-                        if(localStorage && localStorage.data) {
+                        if(this.storage.hasAlreadyPlayed()) {
                             this.animateParchment(currentState, 'loadcharacter');
                         } else {
                             this.animateParchment(currentState, 'createcharacter');
@@ -424,48 +372,15 @@ define(['jquery', 'storage'], function($, Storage) {
             $('#helpbutton').removeClass('active');
         },
         
-        togglePopulationInfo: function() {
-            $('#population').toggleClass('visible');
-        },
-
-        openPopup: function(type, url) {
-            var h = $(window).height(),
-                w = $(window).width(),
-                popupHeight,
-                popupWidth,
-                top,
-                left;
-
-            switch(type) {
-                case 'twitter':
-                    popupHeight = 450;
-                    popupWidth = 550;
-                    break;
-                case 'facebook':
-                    popupHeight = 400;
-                    popupWidth = 580;
-                    break;
-            }
-
-            top = (h / 2) - (popupHeight / 2);
-            left = (w / 2) - (popupWidth / 2);
-
-        	newwindow = window.open(url,'name','height=' + popupHeight + ',width=' + popupWidth + ',top=' + top + ',left=' + left);
-        	if (window.focus) {newwindow.focus()}
-        },
-
         animateParchment: function(origin, destination) {
             var self = this,
                 $parchment = $('#parchment'),
                 duration = 1;
 
-            if(this.isMobile) {
+            if(this.isMobile()) {
                 $parchment.removeClass(origin).addClass(destination);
             } else {
                 if(this.isParchmentReady) {
-                    if(this.isTablet) {
-                        duration = 0;
-                    }
                     this.isParchmentReady = !this.isParchmentReady;
         
                     $parchment.toggleClass('animate');
@@ -516,17 +431,31 @@ define(['jquery', 'storage'], function($, Storage) {
             clearTimeout(this.messageTimer);
         },
         
+        /**
+         * Scales the game to the size of the window, which can be anything in a messenger.
+         */
+        fit: function() {
+            var renderer = this.game.renderer,
+                s = renderer.scale,
+                // The canvas plus its border and the bar below, see #container in main.css
+                width = renderer.canvas.width + (renderer.mobile ? 0 : 10 * s),
+                height = renderer.canvas.height + (renderer.mobile ? 34 : 27 * s),
+                scale = Math.min(window.innerWidth / width, window.innerHeight / height);
+            
+            if(!renderer.mobile) {
+                scale = Math.min(scale, 1);
+            }
+            document.documentElement.style.setProperty('--fit', scale);
+        },
+        
         resizeUi: function() {
-            if(this.game) {
-                if(this.game.started) {
-                    this.game.resize();
-                    this.initHealthBar();
-                    this.game.updateBars();
-                } else {
-                    var newScale = this.game.renderer.getScaleFactor();
-                    this.game.renderer.rescale(newScale);
-                }
-            } 
+            var hasChanged = this.game.resize();
+            
+            this.fit();
+            if(hasChanged && this.game.started) {
+                this.initHealthBar();
+                this.game.updateBars();
+            }
         }
     });
 

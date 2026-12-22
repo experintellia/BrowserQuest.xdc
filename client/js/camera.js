@@ -9,18 +9,8 @@ define(function() {
             this.gridX = 0;
             this.gridY = 0;
             this.offset = 0.5;
-            this.rescale();
-        },
-    
-        rescale: function() {
-            var factor = this.renderer.mobile ? 1 : 2;
-        
-            this.gridW = 15 * factor;
-            this.gridH = 7 * factor;
-        
-            log.debug("---------");
-            log.debug("Factor:"+factor);
-            log.debug("W:"+this.gridW + " H:" + this.gridH);
+            this.gridW = renderer.mobile ? 15 : 30;
+            this.gridH = renderer.mobile && !renderer.portrait ? 7 : 14;
         },
 
         setPosition: function(x, y) {
@@ -69,7 +59,7 @@ define(function() {
             }
         },
     
-        focusEntity: function(entity) {
+        focusEntity: function(entity) {
             var w = this.gridW - 2,
                 h = this.gridH - 2,
                 x = Math.floor((entity.gridX - 1) / w) * w,

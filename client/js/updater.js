@@ -203,9 +203,7 @@ define(['character', 'timer'], function(Character, Timer) {
                 var anim = entity.currentAnimation;
                 
                 if(anim) {
-                    if(anim.update(t)) {
-                        entity.setDirty();
-                    }
+                    anim.update(t);
                 }
             });
         
@@ -221,18 +219,10 @@ define(['character', 'timer'], function(Character, Timer) {
         },
     
         updateAnimatedTiles: function() {
-            var self = this,
-                t = this.game.currentTime;
+            var t = this.game.currentTime;
         
             this.game.forEachAnimatedTile(function (tile) {
-                if(tile.animate(t)) {
-                    tile.isDirty = true;
-                    tile.dirtyRect = self.game.renderer.getTileBoundingRect(tile);
-
-                    if(self.game.renderer.mobile || self.game.renderer.tablet) {
-                        self.game.checkOtherDirtyRects(tile.dirtyRect, tile, tile.x, tile.y);
-                    }
-                }
+                tile.animate(t);
             });
         },
     

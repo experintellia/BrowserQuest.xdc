@@ -1,14 +1,9 @@
 {
-    "name": "BrowserQuest"
-  , "version": "0.0.1"
-  , "private": false 
-  , "dependencies": {
-    "underscore": ">0"
-    , "log": ">0"
-    , "bison": ">0"
-    , "websocket": ">0"
-    , "websocket-server": ">0"
-    , "sanitizer": ">0"
-    , "memcache": ">0"
-  }
+    "name": "browserquest",
+    "version": "0.1.0",
+    "private": true,
+    "scripts": {
+        "build": "python3 build.py",
+        "test": "python3 build.py && node --test"
+    }
 }

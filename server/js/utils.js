@@ -1,13 +1,12 @@
 
 var Utils = {},
-    sanitizer = require('sanitizer'),
     Types = require("../../shared/js/gametypes");
 
 module.exports = Utils;
 
 Utils.sanitize = function(string) {
-    // Strip unsafe tags, then escape as html entities.
-    return sanitizer.escape(sanitizer.sanitize(string));
+    // Names and chat are only ever displayed as plain text by the client, so there is no markup to escape.
+    return string.replace(/[\u0000-\u001f\u007f]/g, " ").trim();
 };
 
 Utils.random = function(range) {

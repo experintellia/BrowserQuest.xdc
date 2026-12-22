@@ -1,19 +1,19 @@
 
 define(['infomanager', 'bubble', 'renderer', 'map', 'animation', 'sprite', 'tile',
         'warrior', 'gameclient', 'audio', 'updater', 'transition', 'pathfinder',
-        'item', 'mob', 'npc', 'player', 'character', 'chest', 'mobs', 'exceptions', 'config', '../../shared/js/gametypes'],
+        'item', 'mob', 'npc', 'player', 'character', 'chest', 'mobs', 'exceptions', 'gametypes'],
 function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedTile,
          Warrior, GameClient, AudioManager, Updater, Transition, Pathfinder,
-         Item, Mob, Npc, Player, Character, Chest, Mobs, Exceptions, config) {
+         Item, Mob, Npc, Player, Character, Chest, Mobs, Exceptions) {
     
     var Game = Class.extend({
         init: function(app) {
             this.app = app;
-            this.app.config = config;
             this.ready = false;
             this.started = false;
             this.hasNeverStarted = true;
         
+            this.net = null;
             this.renderer = null;
             this.updater = null;
             this.pathfinder = null;
@@ -77,6 +77,10 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
     		this.setChatInput(input);
         },
         
+        setNet: function(net) {
+            this.net = net;
+        },
+        
         setStorage: function(storage) {
             this.storage = storage;
         },
@@ -104,12 +108,11 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         loadMap: function() {
             var self = this;
     
-            this.map = new Map(!this.renderer.upscaledRendering, this);
+            this.map = new Map();
     
         	this.map.ready(function() {
                 log.info("Map loaded.");
-                var tilesetIndex = self.renderer.upscaledRendering ? 0 : self.renderer.scale - 1;
-                self.renderer.setTileset(self.map.tilesets[tilesetIndex]);
+                self.renderer.setTileset(self.map.tileset);
         	});
         },
     
@@ -315,42 +318,13 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             return found;
         },
     
-        loadSprite: function(name) {
-            if(this.renderer.upscaledRendering) {
-                this.spritesets[0][name] = new Sprite(name, 1);
-            } else {
-                this.spritesets[1][name] = new Sprite(name, 2);
-                if(!this.renderer.mobile && !this.renderer.tablet) {
-                    this.spritesets[2][name] = new Sprite(name, 3);
-                }
-            }
-        },
-    
-        setSpriteScale: function(scale) {
+        loadSprites: function() {
             var self = this;
             
-            if(this.renderer.upscaledRendering) {
-                this.sprites = this.spritesets[0];
-            } else {
-                this.sprites = this.spritesets[scale - 1];
-                
-                _.each(this.entities, function(entity) {
-                    entity.sprite = null;
-                    entity.setSprite(self.sprites[entity.getSpriteName()]);
-                });
-                this.initHurtSprites();
-                this.initShadows();
-                this.initCursors();
-            }
-        },
-    
-        loadSprites: function() {
             log.info("Loading sprites...");
-            this.spritesets = [];
-            this.spritesets[0] = {};
-            this.spritesets[1] = {};
-            this.spritesets[2] = {};
-            _.map(this.spriteNames, this.loadSprite, this);
+            _.each(this.spriteNames, function(name) {
+                self.sprites[name] = new Sprite(name);
+            });
         },
     
         spritesLoaded: function() {
@@ -404,28 +378,16 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         },
 
         addEntity: function(entity) {
-            var self = this;
-            
             if(this.entities[entity.id] === undefined) {
                 this.entities[entity.id] = entity;
                 this.registerEntityPosition(entity);
                 
-                if(!(entity instanceof Item && entity.wasDropped)
-                && !(this.renderer.mobile || this.renderer.tablet)) {
+                if(!(entity instanceof Item && entity.wasDropped)) {
                     entity.fadeIn(this.currentTime);
-                }
-                
-                if(this.renderer.mobile || this.renderer.tablet) {
-                    entity.onDirty(function(e) {
-                        if(self.camera.isVisible(e)) {
-                            e.dirtyRect = self.renderer.getEntityBoundingRect(e);
-                            self.checkOtherDirtyRects(e.dirtyRect, e, e.gridX, e.gridY);
-                        }
-                    });
                 }
             }
             else {
-                log.error("This entity already exists : " + entity.id + " ("+entity.kind+")");
+                log.debug("This entity already exists : " + entity.id + " ("+entity.kind+")");
             }
         },
 
@@ -609,9 +571,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             }
         },
     
-        setServerOptions: function(host, port, username) {
-            this.host = host;
-            this.port = port;
+        setUsername: function(username) {
             this.username = username;
         },
     
@@ -633,8 +593,6 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             this.setUpdater(new Updater(this));
             this.camera = this.renderer.camera;
         
-            this.setSpriteScale(this.renderer.scale);
-        
         	var wait = setInterval(function() {
                 if(self.map.isLoaded && self.spritesLoaded()) {
                     self.ready = true;
@@ -649,11 +607,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                     self.initShadows();
                     self.initHurtSprites();
                 
-                    if(!self.renderer.mobile
-                    && !self.renderer.tablet 
-                    && self.renderer.upscaledRendering) {
-                        self.initSilhouettes();
-                    }
+                    self.initSilhouettes();
             
                     self.initEntityGrid();
                     self.initItemGrid();
@@ -675,14 +629,14 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         tick: function() {
             this.currentTime = new Date().getTime();
 
+            if(!this.isStopped) {
+                requestAnimationFrame(this.tick.bind(this)); // comes first, so that an error only costs a frame
+            }
+
             if(this.started) {
                 this.updateCursorLogic();
                 this.updater.update();
                 this.renderer.renderFrame();
-            }
-
-            if(!this.isStopped) {
-                requestAnimFrame(this.tick.bind(this));
             }
         },
 
@@ -711,40 +665,18 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         },
 
         connect: function(started_callback) {
-            var self = this,
-                connecting = false; // always in dispatcher mode in the build version
+            var self = this;
     
-            this.client = new GameClient(this.host, this.port);
-            
-            //>>excludeStart("prodHost", pragmas.prodHost);
-            var config = this.app.config.local || this.app.config.dev;
-            if(config) {
-                this.client.connect(config.dispatcher); // false if the client connects directly to a game server
-                connecting = true;
-            }
-            //>>excludeEnd("prodHost");
-            
-            //>>includeStart("prodHost", pragmas.prodHost);
-            if(!connecting) {
-                this.client.connect(true); // always use the dispatcher in production
-            }
-            //>>includeEnd("prodHost");
-            
-            this.client.onDispatched(function(host, port) {
-                log.debug("Dispatched to game server "+host+ ":"+port);
-                
-                self.client.host = host;
-                self.client.port = port;
-                self.client.connect(); // connect to actual game server
-            });
+            this.client = new GameClient(this.net);
             
             this.client.onConnected(function() {
-                log.info("Starting client/server handshake");
-                
-                self.player.name = self.username;
-                self.started = true;
-            
-                self.sendHello(self.player);
+                if(!self.started) {
+                    self.player.name = self.username;
+                    self.started = true;
+                    self.sendHello();
+                } else if(self.player && !self.player.isDead) {
+                    self.resume();
+                } // else restart() is going to say hello
             });
         
             this.client.onEntityList(function(list) {
@@ -765,7 +697,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 }
             });
         
-            this.client.onWelcome(function(id, name, x, y, hp) {
+            this.client.onWelcome(function(id, name, x, y, maxHp, hp) {
                 log.info("Received player ID from server : "+ id);
                 self.player.id = id;
                 self.playerId = id;
@@ -773,15 +705,14 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 // sanitize and shorten names exceeding the allowed length.
                 self.player.name = name;
                 self.player.setGridPosition(x, y);
-                self.player.setMaxHitPoints(hp);
+                self.player.setMaxHitPoints(maxHp);
+                self.player.hitPoints = hp;
             
                 self.updateBars();
                 self.resetCamera();
                 self.updatePlateauMode();
-                self.audioManager.updateMusic();
             
                 self.addEntity(self.player);
-                self.player.dirtyRect = self.renderer.getEntityBoundingRect(self.player);
 
                 setTimeout(function() {
                     self.tryUnlockingAchievement("STILL_ALIVE");
@@ -794,9 +725,12 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                                             self.player.getWeaponName());
                     self.showNotification("Welcome to BrowserQuest!");
                 } else {
-                    self.showNotification("Welcome back to BrowserQuest!");
+                    if(!self.isResuming) {
+                        self.showNotification("Welcome back to BrowserQuest!");
+                    }
                     self.storage.setPlayerName(name);
                 }
+                self.isResuming = false;
         
                 self.player.onStartPathing(function(path) {
                     var i = path.length - 1,
@@ -814,13 +748,6 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                     self.selectedX = x;
                     self.selectedY = y;
                     self.selectedCellVisible = true;
-
-                    if(self.renderer.mobile || self.renderer.tablet) {
-        	            self.drawTarget = true;
-        	            self.clearTarget = true;
-        	            self.renderer.targetRect = self.renderer.getTargetBoundingRect();
-        	            self.checkOtherDirtyRects(self.renderer.targetRect, null, self.selectedX, self.selectedY);
-        	        }
                 });
                 
                 self.player.onCheckAggro(function() {
@@ -864,7 +791,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         }
                     });
                 
-                    if((self.player.gridX <= 85 && self.player.gridY <= 179 && self.player.gridY > 178) || (self.player.gridX <= 85 && self.player.gridY <= 266 && self.player.gridY > 265)) {
+                    if((self.player.gridX <= 85 && self.player.gridY <= 179 && self.player.gridY > 178) || (self.player.gridX <= 85 && self.player.gridY <= 266 && self.player.gridY > 265)) {
                         self.tryUnlockingAchievement("INTO_THE_WILD");
                     }
                     
@@ -886,9 +813,6 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 
                     self.updatePlayerCheckpoint();
                 
-                    if(!self.player.isDead) {
-                        self.audioManager.updateMusic();
-                    }
                 });
             
                 self.player.onStopPathing(function(x, y) {
@@ -953,7 +877,8 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         self.client.sendTeleport(dest.x, dest.y);
                         
                         if(self.renderer.mobile && dest.cameraX && dest.cameraY) {
-                            self.camera.setGridPosition(dest.cameraX, dest.cameraY);
+                            self.camera.focusEntity(self.player);
+                            self.camera.setGridPosition(dest.cameraX, self.renderer.portrait ? self.camera.gridY : dest.cameraY);
                             self.resetZone();
                         } else {
                             if(dest.portal) {
@@ -976,18 +901,10 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         
                         self.checkUndergroundAchievement();
                         
-                        if(self.renderer.mobile || self.renderer.tablet) {
-                            // When rendering with dirty rects, clear the whole screen when entering a door.
-                            self.renderer.clearScreen(self.renderer.context);
-                        }
-                        
                         if(dest.portal) {
                             self.audioManager.playSound("teleport");
                         }
                         
-                        if(!self.player.isDead) {
-                            self.audioManager.updateMusic();
-                        }
                     }
                 
                     if(self.player.target instanceof Npc) {
@@ -1040,7 +957,6 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         attacker.idle();
                     });
                 
-                    self.audioManager.fadeOutCurrentMusic();
                     self.audioManager.playSound("death");
                 });
             
@@ -1092,7 +1008,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             
                 self.client.onSpawnCharacter(function(entity, x, y, orientation, targetId) {
                     if(!self.entityIdExists(entity.id)) {
-                        try {
+                        try {
                             if(entity.id !== self.playerId) {
                                 entity.setSprite(self.sprites[entity.getSpriteName()]);
                                 entity.setGridPosition(x, y);
@@ -1464,18 +1380,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                     self.audioManager.playSound("chat");
                 });
             
-                self.client.onPopulationChange(function(worldPlayers, totalPlayers) {
+                self.client.onPopulationChange(function(nbPlayers) {
                     if(self.nbplayers_callback) {
-                        self.nbplayers_callback(worldPlayers, totalPlayers);
-                    }
-                });
-                
-                self.client.onDisconnected(function(message) {
-                    if(self.player) {
-                        self.player.die();
-                    }
-                    if(self.disconnect_callback) {
-                        self.disconnect_callback(message);
+                        self.nbplayers_callback(nbPlayers);
                     }
                 });
             
@@ -1486,6 +1393,8 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                     started_callback();
                 }
             });
+            
+            this.client.connect();
         },
 
         /**
@@ -1511,7 +1420,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
          * @see GameClient.sendHello
          */
         sendHello: function() {
-            this.client.sendHello(this.player);
+            this.client.sendHello(this.player, this.lastCheckpointId || 0);
         },
 
         /**
@@ -1669,7 +1578,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         });
                     }
                 }
-            }, this.renderer.mobile ? 0 : 2);
+            }, 2);
         },
     
         /**
@@ -1817,9 +1726,8 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
          */
         findPath: function(character, x, y, ignoreList) {
             var self = this,
-                grid = this.pathingGrid;
-                path = [],
-                isPlayer = (character === this.player);
+                grid = this.pathingGrid,
+                path = [];
         
             if(this.map.isColliding(x, y)) {
                 return path;
@@ -1873,7 +1781,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 x = mouse.x,
                 y = mouse.y;
 
-            if(this.player && !this.renderer.mobile && !this.renderer.tablet) {
+            if(this.player) {
                 this.hoveringCollidingTile = this.map.isColliding(x, y);
                 this.hoveringPlateauTile = this.player.isOnPlateau ? !this.map.isPlateau(x, y) : this.map.isPlateau(x, y);
                 this.hoveringMob = this.isMobAt(x, y);
@@ -1884,7 +1792,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 if(this.hoveringMob || this.hoveringNpc || this.hoveringChest) {
                     var entity = this.getEntityAt(x, y);
             
-                    if(!entity.isHighlighted && this.renderer.supportsSilhouettes) {
+                    if(!entity.isHighlighted) {
                         if(this.lastHovered) {
                             this.lastHovered.setHighlight(false);
                         }
@@ -2119,33 +2027,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         startZoningFrom: function(x, y) {
             this.zoningOrientation = this.getZoningOrientation(x, y);
         
-            if(this.renderer.mobile || this.renderer.tablet) {
-                var z = this.zoningOrientation,
-                    c = this.camera,
-                    ts = this.renderer.tilesize,
-                    x = c.x,
-                    y = c.y,
-                    xoffset = (c.gridW - 2) * ts,
-                    yoffset = (c.gridH - 2) * ts;
-            
-                if(z === Types.Orientations.LEFT || z === Types.Orientations.RIGHT) {
-                    x = (z === Types.Orientations.LEFT) ? c.x - xoffset : c.x + xoffset;
-                } else if(z === Types.Orientations.UP || z === Types.Orientations.DOWN) {
-                    y = (z === Types.Orientations.UP) ? c.y - yoffset : c.y + yoffset;
-                }
-                c.setPosition(x, y);
-            
-                this.renderer.clearScreen(this.renderer.context);
-                this.endZoning();
-                
-                // Force immediate drawing of all visible entities in the new zone
-                this.forEachVisibleEntityByDepth(function(entity) {
-                    entity.setDirty();
-                });
-            }
-            else {
-                this.currentZoning = new Transition();
-            }
+            this.currentZoning = new Transition();
             this.bubbleManager.clean();
             this.client.sendZone();
         },
@@ -2229,38 +2111,66 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             }
         },
     
-        restart: function() {
-            log.debug("Beginning restart");
-        
+        /**
+         * Forgets everything the server has told, as well as the player's current actions.
+         */
+        resetWorld: function() {
             this.entities = {};
+            this.deathpositions = {};
+            this.obsoleteEntities = null;
+            this.lastHovered = null;
+            this.previousClickPosition = {};
+            this.selectedCellVisible = false;
+            this.currentZoning = null;
+            this.zoningQueue = [];
+            this.bubbleManager.clean();
             this.initEntityGrid();
+            this.initItemGrid();
             this.initPathingGrid();
             this.initRenderingGrid();
 
             this.player = new Warrior("player", this.username);
             this.initPlayer();
-        
-            this.started = true;
+        },
+    
+        restart: function() {
+            this.resetWorld();
             this.client.enable();
-            this.sendHello(this.player);
+            this.sendHello();
         
             this.storage.incrementRevives();
+        },
+    
+        /**
+         * Carries on where the player is after another peer has started to host the world.
+         */
+        resume: function() {
+            var self = this,
+                old = this.player;
             
-            if(this.renderer.mobile || this.renderer.tablet) {
-                this.renderer.clearScreen(this.renderer.context);
+            if(old.switchingWeapon || old.isSwitchingArmor) {
+                // The new equipment is only saved once it has stopped blinking.
+                setTimeout(function() {
+                    if(self.player === old && !old.isDead) {
+                        self.resume();
+                    }
+                }, 100);
+                return;
             }
-        
-            log.debug("Finished restart");
+            if(old.invincible) {
+                old.stopInvincibility();
+            }
+            this.isResuming = true;
+            this.resetWorld();
+            this.player.setGridPosition(old.gridX, old.gridY);
+            this.player.hitPoints = old.hitPoints;
+            this.sendHello();
         },
     
         onGameStart: function(callback) {
             this.gamestart_callback = callback;
         },
         
-        onDisconnect: function(callback) {
-            this.disconnect_callback = callback;
-        },
-    
         onPlayerDeath: function(callback) {
             this.playerdeath_callback = callback;
         },
@@ -2289,17 +2199,25 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             this.invincible_callback = callback
         },
     
+        /**
+         * @returns {Boolean} Whether the size of the game area has changed.
+         */
         resize: function() {
-            var x = this.camera.x,
-                y = this.camera.y,
-                currentScale = this.renderer.scale,
-                newScale = this.renderer.getScaleFactor();
-    
-                this.renderer.rescale(newScale);
+            var gridX = this.renderer.camera.gridX,
+                gridY = this.renderer.camera.gridY,
+                hasChanged = this.renderer.rescale();
+            
+            if(hasChanged && this.started) {
                 this.camera = this.renderer.camera;
-                this.camera.setPosition(x, y);
-
-                this.renderer.renderStaticCanvases();
+                this.camera.setGridPosition(gridX, gridY);
+                this.currentZoning = null;
+                this.zoningQueue = [];
+                if(this.player) {
+                    this.camera.focusEntity(this.player);
+                }
+                this.resetZone();
+            }
+            return hasChanged;
         },
     
         updateBars: function() {
@@ -2387,6 +2305,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 var lastCheckpoint = this.player.lastCheckpoint;
                 if(!lastCheckpoint || (lastCheckpoint && lastCheckpoint.id !== checkpoint.id)) {
                     this.player.lastCheckpoint = checkpoint;
+                    this.lastCheckpointId = checkpoint.id;
                     this.client.sendCheck(checkpoint.id);
                 }
             }
@@ -2398,53 +2317,6 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             if(music) {
                 if(music.name === 'cave') {
                     this.tryUnlockingAchievement("UNDERGROUND");
-                }
-            }
-        },
-        
-        forEachEntityAround: function(x, y, r, callback) {
-            for(var i = x-r, max_i = x+r; i <= max_i; i += 1) {
-                for(var j = y-r, max_j = y+r; j <= max_j; j += 1) {
-                    if(!this.map.isOutOfBounds(i, j)) {
-                        _.each(this.renderingGrid[j][i], function(entity) {
-                            callback(entity);
-                        });
-                    }
-                }
-            }
-        },
-        
-        checkOtherDirtyRects: function(r1, source, x, y) {
-            var r = this.renderer;
-            
-            this.forEachEntityAround(x, y, 2, function(e2) {
-                if(source && source.id && e2.id === source.id) {
-                    return;
-                }
-                if(!e2.isDirty) {
-                    var r2 = r.getEntityBoundingRect(e2);
-                    if(r.isIntersecting(r1, r2)) {
-                        e2.setDirty();
-                    }
-                }
-            });
-            
-            if(source && !(source.hasOwnProperty("index"))) {
-                this.forEachAnimatedTile(function(tile) {
-                    if(!tile.isDirty) {
-                        var r2 = r.getTileBoundingRect(tile);
-                        if(r.isIntersecting(r1, r2)) {
-                            tile.isDirty = true;
-                        }
-                    }
-                });
-            }
-            
-            if(!this.drawTarget && this.selectedCellVisible) {
-                var targetRect = r.getTargetBoundingRect();
-                if(r.isIntersecting(r1, targetRect)) {
-                    this.drawTarget = true;
-                    this.renderer.targetRect = targetRect;
                 }
             }
         }
