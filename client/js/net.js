@@ -22,7 +22,7 @@
  *   beacon   {t:"H", id, since, peers:{peerId:[session, ack]}}
  *   to host  {t:"C", id, to, n:session, ack, join, hidden, m:[[seq, message]...]}
  *   to peers {t:"S", id, m:{peerId:[session, [[seq, message]...]]}}
- *   goodbye  {t:"B", id, next:peerId of the new host}
+ *   goodbye  {t:"B", id, since, next:peerId of the new host}
  */
 define(function() {
 
@@ -287,7 +287,7 @@ define(function() {
             if(this.server) {
                 this.dropPeer(packet.id);
             } else if(this.host && this.host.id === packet.id) {
-                this.retired[packet.id] = this.host.since;
+                this.retired[packet.id] = packet.since;
                 this.loseHost(packet.next);
             }
         },
@@ -492,7 +492,7 @@ define(function() {
 
         handOver: function(next) {
             this.retired[this.id] = this.host.since;
-            this.broadcast({ t: "B", next: next });
+            this.broadcast({ t: "B", next: next, since: this.host.since });
             this.stopServer();
             this.loseHost(next);
         },

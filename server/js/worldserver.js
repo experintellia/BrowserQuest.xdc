@@ -663,7 +663,9 @@ module.exports = World = cls.Class.extend({
     
     onMobMoveCallback: function(mob) {
         this.pushToAdjacentGroups(mob.group, new Messages.Move(mob));
-        this.handleEntityGroupMembership(mob);
+        if(this.handleEntityGroupMembership(mob)) {
+            this.pushToPreviousGroups(mob, new Messages.Destroy(mob));
+        }
     },
     
     findPositionNextTo: function(entity, target) {
@@ -803,7 +805,9 @@ module.exports = World = cls.Class.extend({
     moveEntity: function(entity, x, y) {
         if(entity) {
             entity.setPosition(x, y);
-            this.handleEntityGroupMembership(entity);
+            if(this.handleEntityGroupMembership(entity)) {
+                this.pushToPreviousGroups(entity, new Messages.Destroy(entity));
+            }
         }
     },
     

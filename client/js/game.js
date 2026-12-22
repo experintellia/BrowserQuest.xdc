@@ -879,6 +879,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         if(self.renderer.mobile && dest.cameraX && dest.cameraY) {
                             self.camera.focusEntity(self.player);
                             self.camera.setGridPosition(dest.cameraX, self.renderer.portrait ? self.camera.gridY : dest.cameraY);
+                            if(self.isZoningTile(dest.x, dest.y)) {
+                                self.camera.focusEntity(self.player); // clicks do nothing at the edge
+                            }
                             self.resetZone();
                         } else {
                             if(dest.portal) {
@@ -2052,6 +2055,8 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             if(this.zoningQueue.length > 0) {
                 var pos = this.zoningQueue[0];
                 this.startZoningFrom(pos.x, pos.y);
+            } else if(this.player && (!this.camera.isVisible(this.player) || this.isZoningTile(this.player.gridX, this.player.gridY))) {
+                this.resetCamera(); // turned back in the meantime; clicks do nothing at the edge
             }
         },
     

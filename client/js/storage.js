@@ -13,7 +13,7 @@ define(function() {
     var Storage = Class.extend({
         init: function(webxdc) {
             this.webxdc = webxdc;
-            this.device = Math.random();
+            this.device = Math.random().toString(36).slice(2); // a number could get rounded on its way
             this.changed = {};
             this.saveAt = Infinity;
             this.heroes = {};
