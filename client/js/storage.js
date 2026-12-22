@@ -13,6 +13,7 @@ define(function() {
     var Storage = Class.extend({
         init: function(webxdc) {
             this.webxdc = webxdc;
+            this.device = Math.random();
             this.changed = {};
             this.saveAt = Infinity;
             this.heroes = {};
@@ -30,9 +31,17 @@ define(function() {
                 var payload = update.payload;
                 
                 self.heroes[payload.addr] = true;
-                // Later updates are the echo of what this device has saved itself.
-                if(!loaded && payload.addr === self.webxdc.selfAddr) {
+                if(payload.addr !== self.webxdc.selfAddr) {
+                    return;
+                }
+                if(!loaded) {
                     _.extend(self.data, payload.data);
+                } else if(payload.device !== self.device) {
+                    // The user is playing on another device. Saving what we have here would
+                    // overwrite that progress, so start over with the data from there.
+                    // ponytail: loses up to a minute of kill counts, merge the data if that matters
+                    self.changed = {};
+                    window.location.reload();
                 }
             }, 0)).then(function() {
                 loaded = true;
@@ -89,7 +98,7 @@ define(function() {
                     data[key] = this.data[key];
                 }
                 this.changed = {};
-                update = { payload: { addr: this.webxdc.selfAddr, data: data } };
+                update = { payload: { device: this.device, addr: this.webxdc.selfAddr, data: data } };
                 if(this.isNewHero) {
                     this.isNewHero = false;
                     this.heroes[this.webxdc.selfAddr] = true;

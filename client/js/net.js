@@ -225,6 +225,9 @@ define(function() {
         receive: function(data) {
             var packet;
 
+            if(Date.now() - this.lastTick > 2 * TICK) {
+                this.tick(); // timers of background pages are slowed down, incoming packets are not
+            }
             try {
                 packet = JSON.parse(new TextDecoder().decode(data));
                 if(packet.id === this.id) {
@@ -520,14 +523,12 @@ define(function() {
                 self = this;
 
             if(wasSuspended && this.host) {
-                this.host.seen = now; // we could not have noticed any beacon
+                // We could not have noticed any beacon, and the others have most likely moved on.
+                // Giving up seniority, also if we are the host ourselves, makes us join them.
+                this.host.seen = now;
+                this.host.since = now;
             }
             if(this.server) {
-                if(wasSuspended) {
-                    // We were suspended, so the others have most likely moved on by now.
-                    // Giving up seniority makes us join them instead of the other way around.
-                    this.host.since = now;
-                }
                 _.each(this.server.peers, function(peer, id) {
                     if(now - peer.seen > PEER_TIMEOUT) {
                         self.dropPeer(id);

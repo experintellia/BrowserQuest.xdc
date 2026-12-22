@@ -14,7 +14,7 @@ define(['area'], function(Area) {
             
             _.each(["loot", "hit1", "hit2", "hurt", "heal", "chat", "revive", "death", "firefox", "achievement", "kill1", "kill2",
                     "noloot", "teleport", "chest", "npc", "npc-end"], function(name) {
-                self.sounds[name] = _.map(_.range(4), function() { // allows for a sound to overlap itself
+                self.sounds[name] = _.map(_.range(2), function() { // allows for a sound to overlap itself; Android has a limit of 40 players
                     var sound = new Audio("audio/sounds/" + name + ".mp3");
                     
                     sound.preload = "auto";

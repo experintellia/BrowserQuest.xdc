@@ -12,7 +12,7 @@ define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startSe
                 $('#playerimage').attr('src', data.player.image);
             }
         }
-        $('#nameinput').val((window.webxdc.selfName || '').slice(0, 15));
+        $('#nameinput').val((window.webxdc.selfName || '').slice(0, 15).replace(/[\uD800-\uDBFF]$/, '') /* half an emoji */);
 
         $('.barbutton').click(function() {
             $(this).toggleClass('active');
@@ -163,7 +163,7 @@ define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startSe
             app.initEquipmentIcons();
             app.initHealthBar();
             game.updateBars();
-            if(!net.channel) {
+            if(!net.channel && game.hasNeverStarted) {
                 setTimeout(function() {
                     game.showNotification("No realtime support: playing alone");
                 }, 6000); // after the welcome message
@@ -265,6 +265,7 @@ define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startSe
             if(document.hidden) {
                 app.storage.flush();
             }
+            net.tick(); // hands over the world before this page may get suspended
         });
         window.addEventListener('pagehide', function() {
             net.leave();

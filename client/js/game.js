@@ -2045,6 +2045,10 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             this.resetZone();
             this.zoningQueue.shift();
             
+            // Forget the ones that were only at the edge while the camera was still moving
+            while(this.zoningQueue.length > 0 && !this.isZoningTile(this.zoningQueue[0].x, this.zoningQueue[0].y)) {
+                this.zoningQueue.shift();
+            }
             if(this.zoningQueue.length > 0) {
                 var pos = this.zoningQueue[0];
                 this.startZoningFrom(pos.x, pos.y);
@@ -2085,7 +2089,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 var s = this.renderer.scale,
                     t = 16 * s, // tile size
                     x = ((character.x - this.camera.x) * s),
-                    w = parseInt(bubble.element.css('width')) + 24,
+                    w = bubble.element[0].offsetWidth,
+                    left,
+                    shift = 0,
                     offset = (w / 2) - (t / 2),
                     offsetY,
                     y;
@@ -2106,8 +2112,14 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             
                 y = ((character.y - this.camera.y) * s) - (t * 2) - offsetY;
             
-                bubble.element.css('left', x - offset + 'px');
+                left = x - offset;
+                if(this.camera.isVisible(character)) { // keep the whole text on the screen
+                    shift = Math.max(0, Math.min(left, this.renderer.canvas.width - w)) - left;
+                    y = Math.max(0, y);
+                }
+                bubble.element.css('left', left + shift + 'px');
                 bubble.element.css('top', y + 'px');
+                bubble.element.find('.thingy').css('left', -shift + 'px');
             }
         },
     
@@ -2207,15 +2219,19 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 gridY = this.renderer.camera.gridY,
                 hasChanged = this.renderer.rescale();
             
-            if(hasChanged && this.started) {
+            if(hasChanged) {
                 this.camera = this.renderer.camera;
+            }
+            if(hasChanged && this.started) {
                 this.camera.setGridPosition(gridX, gridY);
                 this.currentZoning = null;
                 this.zoningQueue = [];
                 if(this.player) {
                     this.camera.focusEntity(this.player);
                 }
-                this.resetZone();
+                this.initAnimatedTiles();
+                this.renderer.renderStaticCanvases();
+                this.forEachEntity(this.assignBubbleTo.bind(this));
             }
             return hasChanged;
         },

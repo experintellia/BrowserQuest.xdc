@@ -158,6 +158,34 @@ test("a host in the background hands the world over", () => {
     b.crash();
 });
 
+test("moving with a mob in pursuit works", () => {
+    const a = chat(0)("alice");
+    wait(6);
+    a.net.send([Types.Messages.WHO, ...a.received.find((m) => m[0] === Types.Messages.LIST).slice(1)]);
+    wait(1);
+    const mob = a.received.find((m) => m[0] === SPAWN && Types.isMob(m[2]));
+    a.net.send([Types.Messages.AGGRO, mob[1]]);
+    wait(1);
+    assert(a.received.some((m) => m[0] === Types.Messages.ATTACK && m[1] === mob[1]));
+    a.net.send([MOVE, a.x, a.y]); // errors are logged, which throws here
+    wait(1);
+    a.crash();
+});
+
+test("a slowed down background page stays connected", () => {
+    const join = chat(0);
+    const a = join("alice");
+    wait(6);
+    const b = join("bob", { hidden: true });
+    wait(6);
+    clearInterval(b.net.ticker);
+    b.net.ticker = setInterval(() => b.net.tick(), 60000);
+    wait(150);
+    assert.equal(b.welcomes, 1);
+    a.crash();
+    b.crash();
+});
+
 test("invalid messages get a player disconnected, not the others", () => {
     const join = chat(0);
     const a = join("alice");

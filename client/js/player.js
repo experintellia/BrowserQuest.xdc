@@ -81,7 +81,7 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
             if(this.invincible) {
                 return this.currentArmorSprite;
             } else {
-                return this.sprite;
+                return this.normalSprite; // this.sprite can be the white one that is shown when hurt
             }
         },
     
@@ -183,7 +183,7 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
             var self = this;
         
             if(!this.invincible) {
-                this.currentArmorSprite = this.getSprite();
+                this.currentArmorSprite = this.getArmorSprite();
                 this.invincible = true;
                 this.invincible_callback();      
             } else {
