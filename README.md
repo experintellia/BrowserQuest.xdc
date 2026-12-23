@@ -18,6 +18,17 @@ creates `browserquest.xdc`. Python 3 is all it needs. Attach the file to a chat 
 To try it with several players in a browser: `npx @webxdc/webxdc-dev run dist`.
 
 
+Releasing
+---------
+
+Add a `## [X.Y.Z]` section to [CHANGELOG.md](CHANGELOG.md), set the same `version` in `package.json`, commit both and push a `vX.Y.Z` tag of that commit:
+
+    git tag v0.1.0
+    git push origin v0.1.0
+
+The GitHub Action in `.github/workflows/release.yml` then runs the tests, builds `browserquest.xdc` and attaches it to a GitHub Release with that section as its notes.
+
+
 Documentation
 -------------
 

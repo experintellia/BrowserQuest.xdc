@@ -1,0 +1,34 @@
+# Build the .xdc and attach it to a GitHub Release when a vX.Y.Z tag (or a
+# vX.Y.Z-pre.N pre-release tag) is pushed. The release notes are the tag's
+# section of CHANGELOG.md.
+name: Release .xdc
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Release notes
+        # The lines under `## [X.Y.Z]` up to the next `## [`; fail if none.
+        run: |
+          awk -v v="${GITHUB_REF_NAME#v}" '/^## \[/ { p = index($0, "## [" v "]") == 1; next } p' CHANGELOG.md > release-notes.md
+          grep -q . release-notes.md || { echo "::error::CHANGELOG.md has no '## [${GITHUB_REF_NAME#v}]' section"; exit 1; }
+      - name: Build and test
+        run: npm test
+      - name: Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: browserquest.xdc
+          fail_on_unmatched_files: true
+          body_path: release-notes.md
+          # v0.2.0-beta.1 and the like go out as pre-releases.
+          prerelease: ${{ contains(github.ref_name, '-') }}
