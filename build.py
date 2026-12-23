@@ -12,7 +12,7 @@ DIST = ROOT / "dist"
 XDC = ROOT / "browserquest.xdc"
 
 FILES = {  # everything that is packaged, relative to client/
-    "index.html", "manifest.toml", "icon.png", "css/*.css", "fonts/*.woff",
+    "index.html", "manifest.toml", "icon.png", "css/*.css", "fonts/graphicpixel-webfont.woff",
     "js/*.js", "js/lib/*.js", "maps/*.json", "audio/sounds/*.mp3",
     # img/2 and img/3 are nothing but enlarged versions of img/1
     "img/1/*.png", "img/common/loading.png", "img/common/spinner.gif", "img/common/thingy.png",
@@ -52,7 +52,7 @@ return require("main");
 
 
 def check():
-    """The mistakes that only show once someone opens the app in a chat."""
+    """Files that the HTML and CSS refer to, but that are missing or on the network."""
     with zipfile.ZipFile(XDC) as z:
         names = z.namelist()
         assert "index.html" in names
@@ -60,8 +60,8 @@ def check():
         for n in names:
             if n.endswith((".html", ".css", ".js")):
                 text = z.read(n).decode()
-                refs = re.findall(r"""(?:src=|url\(|new Audio\(|fetch\()["']?([\w./-]+\.\w+)""", text)
-                assert not re.search(r"""(?:src=|url\(|@import\s*)["']?(?:https?:)?//""", text), f"{n} loads from the network"
+                refs = re.findall(r"""(?:src=|href=|url\()["']?([\w./-]+\.\w+)""", text)
+                assert not re.search(r"""(?:src=|href=|url\(|@import\s*)["']?(?:https?:)?//""", text), f"{n} loads from the network"
                 for ref in refs:
                     path = (Path(n).parent if n.endswith(".css") else Path()) / ref
                     path = path.as_posix().replace("css/../", "")
@@ -77,6 +77,7 @@ def main():
             target = DIST / path.relative_to(ROOT / "client")
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(path, target)
+    shutil.copyfile(ROOT / "LICENSE", DIST / "LICENSE")
     shutil.copyfile(ROOT / "shared/js/gametypes.js", DIST / "js/gametypes.js")
     shutil.copyfile(ROOT / "server/maps/world_server.json", DIST / "maps/world_server.json")
     (DIST / "js/server.js").write_text(bundle_server())

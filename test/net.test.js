@@ -37,6 +37,7 @@ function chat(loss) {
     return function join(name, props = {}) {
         const channel = {
             setListener(callback) { this.listener = callback; },
+            leave() { channels.delete(channel); },
             send(data) {
                 assert(data.length <= 128000);
                 if(!channels.has(channel)) return;
@@ -105,11 +106,18 @@ for(const loss of [0, 0.2]) {
         wait(15);
         assert.deepEqual(b.received.filter((m) => m[0] === CHAT && m[1] === b.id).map((m) => m[2]),
             Array.from({ length: 50 }, (_, i) => "message " + i));
+        for(const link of [b.net.uplink, ..._.pluck(_.values(a.net.server.peers), "link")]) {
+            assert(link.unacked.length < 30);
+        }
 
         // The host closes the app: the world goes on, players stay where they are
         const position = [c.x, c.y];
         a.net.leave();
         a.crash();
+        if(!loss) {
+            wait(1);
+            assert.deepEqual(hosts(b, c), ["bob"]);
+        }
         wait(15);
         assert.equal(hosts(b, c).length, 1);
         assert.equal(b.population, 2);
@@ -249,6 +257,49 @@ test("a slowed down background page stays connected", () => {
     assert.equal(b.welcomes, 1);
     a.crash();
     b.crash();
+});
+
+test("players who leave or crash are gone", () => {
+    const join = chat(0);
+    const a = join("alice");
+    wait(6);
+    const b = join("bob"), c = join("carol");
+    wait(6);
+    b.net.leave();
+    b.crash();
+    wait(1);
+    assert.equal(a.population, 2);
+    c.crash();
+    wait(12);
+    assert.equal(a.population, 1);
+    a.crash();
+});
+
+test("a host that was suspended joins the others", () => {
+    const join = chat(0);
+    const a = join("alice");
+    wait(6);
+    const b = join("bob");
+    wait(6);
+    clearInterval(a.net.ticker);
+    a.unplug();
+    wait(30);
+    a.plug();
+    a.net.ticker = setInterval(() => a.net.tick(), 1000);
+    wait(5);
+    assert.deepEqual(hosts(a, b), ["bob"]);
+    assert.equal(b.population, 2);
+    a.crash();
+    b.crash();
+});
+
+test("packets with a dangerous id are ignored", () => {
+    const join = chat(0);
+    const a = join("alice");
+    wait(6);
+    a.net.receive(new TextEncoder().encode(JSON.stringify({ t: "C", to: a.net.id }).replace("{", '{"id":"__proto__",')));
+    assert.equal({}.hidden, undefined);
+    a.crash();
 });
 
 test("invalid messages get a player disconnected, not the others", () => {

@@ -49,8 +49,8 @@ module.exports = Player = Character.extend({
                 self.name = (name === "") ? "lorem ipsum" : name.substr(0, 15);
                 
                 self.kind = Types.Entities.WARRIOR;
-                self.equipArmor(message[2]);
-                self.equipWeapon(message[3]);
+                self.equipArmor(Types.isArmor(message[2]) ? message[2] : Types.Entities.CLOTHARMOR);
+                self.equipWeapon(Types.isWeapon(message[3]) ? message[3] : Types.Entities.SWORD1);
                 self.orientation = Utils.randomOrientation();
                 self.updateHitPoints();
                 self.lastCheckpoint = self.server.map.getCheckpoint(message[7]) || self.lastCheckpoint;
@@ -103,7 +103,7 @@ module.exports = Player = Character.extend({
                 }
             }
             else if(action === Types.Messages.LOOTMOVE) {
-                if(self.lootmove_callback) {
+                if(self.lootmove_callback && self.server.isValidPosition(message[1], message[2])) {
                     self.setPosition(message[1], message[2]);
                     
                     var item = self.server.getEntityById(message[3]);

@@ -10,7 +10,6 @@ function(Camera, Item, Character, Player) {
             this.foreground = (foreground && foreground.getContext) ? foreground.getContext("2d") : null;
         
             this.canvas = canvas;
-            this.backcanvas = background;
             this.forecanvas = foreground;
 
             this.initFPS();
@@ -28,14 +27,6 @@ function(Camera, Item, Character, Player) {
         
             this.animatedTileCount = 0;
             this.highTileCount = 0;
-        },
-    
-        getWidth: function() {
-            return this.canvas.width;
-        },
-    
-        getHeight: function() {
-            return this.canvas.height;
         },
     
         setTileset: function(tileset) {

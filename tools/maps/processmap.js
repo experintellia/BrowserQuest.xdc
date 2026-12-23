@@ -1,7 +1,6 @@
 
-var Log = require('log'),
-    _ = require('underscore'),
-    log = new Log(Log.DEBUG),
+var _ = require('../../client/js/lib/underscore.min'),
+    log = console,
     Types = require("../../shared/js/gametypes");
 
 var map,

@@ -1,5 +1,6 @@
-#!/usr/bin/env python
-import commands
+#!/usr/bin/env python3
+import os
+import subprocess
 import sys
 
 SRC_FILE = 'tmx/map.tmx'
@@ -13,13 +14,10 @@ else:
     DEST_FILE = '../../server/maps/world_server.json'
 
 # Convert the Tiled TMX file to a temporary JSON file
-print commands.getoutput('./tmx2json.py '+SRC_FILE+' '+TEMP_FILE)
+subprocess.run([sys.executable, 'tmx2json.py', SRC_FILE, TEMP_FILE], check=True)
 
 # Map exporting
-print commands.getoutput('./exportmap.js '+TEMP_FILE+' '+DEST_FILE+' '+mode)
+subprocess.run(['node', 'exportmap.js', TEMP_FILE, DEST_FILE, mode], check=True)
 
 # Remove temporary JSON file
-print commands.getoutput('rm '+TEMP_FILE)
-
-# Send a Growl notification when the export process is complete
-print commands.getoutput('growlnotify --appIcon Tiled -name "Map export complete" -m "'+DEST_FILE+' was saved"')
+os.remove(TEMP_FILE)

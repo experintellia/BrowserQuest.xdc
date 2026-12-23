@@ -19,14 +19,7 @@ Using the exporter
 
 This tool is to be used from the command line after the TMX file has been saved from the Tiled editor.
 
-Note: This tool was written with OSX in mind. If you are using a different OS (eg. Windows), additional/different steps might be required.
-
-**Prerequisites:**
-
-- You need python and nodejs installed.
-- Install pip: http://www.pip-installer.org/en/latest/installing.html
-- Install lxml: `pip install lxml` (preferably within a virtualenv)
-- Optional: Install Growl + growlnotify if you are on OSX.
+You need Python 3 and nodejs.
 
 **Usage:**
 

@@ -410,6 +410,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
     
         removeItem: function(item) {
             if(item) {
+                item.stopBlinking();
                 this.removeFromItemGrid(item, item.gridX, item.gridY);
                 this.removeFromRenderingGrid(item, item.gridX, item.gridY);
                 delete this.entities[item.id];
@@ -875,6 +876,10 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         self.player.nextGridY = dest.y;
                         self.player.turnTo(dest.orientation);
                         self.client.sendTeleport(dest.x, dest.y);
+                        if(!dest.portal) { // the door can be at the edge of the screen
+                            self.currentZoning = null;
+                            self.zoningQueue = [];
+                        }
                         
                         if(self.renderer.mobile && dest.cameraX && dest.cameraY) {
                             self.camera.focusEntity(self.player);
@@ -1010,6 +1015,11 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 });
             
                 self.client.onSpawnCharacter(function(entity, x, y, orientation, targetId) {
+                    var old = self.entities[entity.id];
+                    
+                    if(old && old.isDying) { // killed and back again while this page was in the background
+                        self.removeEntity(old);
+                    }
                     if(!self.entityIdExists(entity.id)) {
                         try {
                             if(entity.id !== self.playerId) {
@@ -1377,7 +1387,11 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 });
             
                 self.client.onChatMessage(function(entityId, message) {
-                    var entity = self.getEntityById(entityId);
+                    var entity = self.entities[entityId];
+                    
+                    if(!entity) {
+                        return; // has not been told about them yet
+                    }
                     self.createBubble(entityId, message);
                     self.assignBubbleTo(entity);
                     self.audioManager.playSound("chat");

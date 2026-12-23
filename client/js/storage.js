@@ -30,6 +30,9 @@ define(function() {
             Promise.resolve(this.webxdc.setUpdateListener(function(update) {
                 var payload = update.payload;
                 
+                if(!payload || !payload.addr) {
+                    return; // must not keep the app from starting
+                }
                 self.heroes[payload.addr] = true;
                 if(payload.addr !== self.webxdc.selfAddr) {
                     return;

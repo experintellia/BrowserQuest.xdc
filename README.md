@@ -15,7 +15,7 @@ Building
 creates `browserquest.xdc`. Python 3 is all it needs. Attach the file to a chat in Delta Chat or another messenger that supports webxdc.
 
 `npm test` builds the app and checks the multiplayer part (needs nodejs, but no packages).
-To try it with several players in a browser: `npx webxdc-dev run dist`.
+To try it with several players in a browser: `npx @webxdc/webxdc-dev run dist`.
 
 
 Documentation

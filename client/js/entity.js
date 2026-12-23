@@ -67,10 +67,6 @@ define(function() {
     		}
     	},
 	
-    	getSprite: function() {
-    	    return this.sprite;
-    	},
-	
     	getSpriteName: function() {
     	    return Types.getKindAsString(this.kind);
     	},

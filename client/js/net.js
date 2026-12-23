@@ -235,7 +235,7 @@ define(function() {
             }
             try {
                 packet = JSON.parse(new TextDecoder().decode(data));
-                if(packet.id === this.id) {
+                if(packet.id === this.id || !/^p[a-z0-9]+$/.test(packet.id)) { // it is used as a key
                     return;
                 }
                 switch(packet.t) {
@@ -351,6 +351,7 @@ define(function() {
             if(rank < 0) {
                 rank = candidates.length;
             }
+            rank = Math.min(rank, 10);
             this.host = null;
             this.closeUplink();
             this.electAt = Date.now() + (rank + (next ? 2 : 0)) * ELECTION_STEP;
@@ -536,6 +537,10 @@ define(function() {
                 this.broadcast({ t: "B" });
                 this.host = null;
                 this.closeUplink();
+            }
+            if(this.channel) {
+                this.channel.leave(); // a reloaded page could not join again otherwise
+                this.channel = null;
             }
         },
 

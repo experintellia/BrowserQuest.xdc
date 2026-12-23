@@ -605,7 +605,7 @@ module.exports = World = cls.Class.extend({
     },
 
     isValidPosition: function(x, y) {
-        if(this.map && _.isNumber(x) && _.isNumber(y) && !this.map.isOutOfBounds(x, y) && !this.map.isColliding(x, y)) {
+        if(this.map && x % 1 === 0 && y % 1 === 0 && !this.map.isOutOfBounds(x, y) && !this.map.isColliding(x, y)) {
             return true;
         }
         return false;
@@ -627,7 +627,9 @@ module.exports = World = cls.Class.extend({
             mob.forgetPlayer(player.id, 1000);
         });
         
-        this.handleEntityGroupMembership(player);
+        if(this.handleEntityGroupMembership(player)) {
+            this.pushToPreviousGroups(player, new Messages.Destroy(player));
+        }
     },
     
     setPlayerCount: function(count) {
