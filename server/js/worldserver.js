@@ -795,6 +795,9 @@ module.exports = World = cls.Class.extend({
                 var spawns = [];
                 if(self.groups[id].incoming.length > 0) {
                     spawns = _.each(self.groups[id].incoming, function(entity) {
+                        if(!(entity.id in self.entities)) {
+                            return; // died or left in the meantime
+                        }
                         if(entity instanceof Player) {
                             self.pushToGroup(id, new Messages.Spawn(entity), entity.id);
                         } else {

@@ -231,6 +231,36 @@ test("a broken copy of the world leads to a new one", () => {
     log.error = error;
 });
 
+test("a dead mob stays away until it respawns", () => {
+    const world = startServer(structuredClone(map));
+    const [a, b] = [0, 1].map((i) => {
+        const player = { received: [] };
+        player.connection = world.connect((m) => m !== "go" && player.received.push(...(Array.isArray(m[0]) ? m : [m])));
+        player.connection.receive([HELLO, "p" + i, 21, 60, 40, 212, 0, 0]);
+        return player;
+    });
+    wait(1);
+    b.connection.receive([WHO, ...last(b, LIST).slice(1)]);
+    wait(1);
+    const id = b.received.find((m) => m[0] === SPAWN && Types.isMob(m[2]))[1];
+    a.connection.receive([HIT, id]);
+    wait(0.1);
+    a.connection.receive([Types.Messages.TELEPORT, 157, 142]); // the mob forgets a, but not the other way around
+    wait(0.1);
+    while(!last(b, KILL)) {
+        b.connection.receive([HIT, id]);
+        wait(0.1);
+    }
+    b.received = [];
+    a.connection.close();
+    const spawned = () => b.received.some((m) => m[0] === SPAWN && m[1] === id);
+    wait(28);
+    assert(!spawned());
+    wait(3);
+    assert(spawned());
+    world.stop();
+});
+
 test("moving with a mob in pursuit works", () => {
     const a = chat(0)("alice");
     wait(6);

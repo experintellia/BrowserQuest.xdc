@@ -35,6 +35,9 @@ module.exports = Player = Character.extend({
             if(!self.hasEnteredGame && action !== Types.Messages.HELLO) { // HELLO must be the first message
                 return;
             }
+            if(self.isDead && action !== Types.Messages.HELLO) { // still on the way when they died
+                return;
+            }
             if(self.hasEnteredGame && !self.isDead && action === Types.Messages.HELLO) { // HELLO can be sent only once
                 self.connection.close("Cannot initiate handshake twice: "+message);
                 return;
@@ -124,6 +127,10 @@ module.exports = Player = Character.extend({
                 var mob = self.server.getEntityById(message[1]);
                 
                 if(mob) {
+                    // Clients do not send MOVE when they walk to a mob. Without this, the mob
+                    // and what it drops would be placed where the player was before.
+                    self.setPosition(mob.x, mob.y);
+                    self.move_callback(self.x, self.y);
                     self.setTarget(mob);
                     self.server.broadcastAttacker(self);
                 }

@@ -139,6 +139,9 @@ module.exports = Mob = Character.extend({
             delay = waitDuration || 4000;
         
         this.clearTarget();
+        if(this.isDead || this.returnTimeout) {
+            return;
+        }
         
         this.returnTimeout = setTimeout(function() {
             self.returnTimeout = null;
