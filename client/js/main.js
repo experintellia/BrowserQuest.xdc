@@ -259,7 +259,7 @@ define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startSe
     
     $(document).ready(function() {
         app = new App();
-        net = new Net(window.webxdc, function() { return startServer(game.map.serverMap); }, function() { return document.hidden; });
+        net = new Net(window.webxdc, function(state, elapsed) { return startServer(game.map.serverMap, state, elapsed); }, function() { return document.hidden; });
         
         document.addEventListener('visibilitychange', function() {
             if(document.hidden) {

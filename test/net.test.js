@@ -52,7 +52,7 @@ function chat(loss) {
         const player = { name, received: [], x: 0, y: 0, welcomes: 0, hidden: false, ...props };
         const net = player.net = new Net(
             { joinRealtimeChannel: () => channel },
-            () => startServer(structuredClone(map)),
+            (state, elapsed) => startServer(structuredClone(map), state, elapsed),
             () => player.hidden
         );
         net.onMessage((message) => {
@@ -156,6 +156,71 @@ test("a host in the background hands the world over", () => {
     assert.equal(a.population, 2);
     a.crash();
     b.crash();
+});
+
+const { WHO, LIST, HIT, KILL } = Types.Messages;
+const last = (player, type) => player.received.filter((m) => m[0] === type).pop();
+const isThere = (player, id) => {
+    player.received = [];
+    player.net.send([WHO, id]);
+    wait(1);
+    return last(player, SPAWN);
+};
+
+for(const crash of [false, true]) {
+    test(`the world survives a host that ${crash ? "crashes" : "leaves"}`, () => {
+        const join = chat(0);
+        const a = join("alice");
+        wait(6);
+        const b = join("bob");
+        wait(6);
+
+        a.net.send([WHO, ...a.received.find((m) => m[0] === LIST).slice(1)]);
+        wait(1);
+        const mobs = new Set(a.received.filter((m) => m[0] === SPAWN && Types.isMob(m[2])).map((m) => m[1]));
+        const [spared, ...killed] = mobs;
+        for(const id of killed) {
+            for(let i = 0; i < 100 && !last(a, KILL); i++) {
+                a.net.send([HIT, id]);
+                wait(0.1);
+            }
+            assert(last(a, KILL));
+            a.received = a.received.filter((m) => m[0] !== KILL);
+        }
+        const server = a.net.server.world, before = server.save();
+        assert.deepEqual(before.taken.map((t) => t[0]).sort(), killed.sort());
+        if(crash) wait(6); // the next copy has to be sent
+
+        const items = server.save().items;
+        crash ? a.crash() : (a.net.leave(), a.crash());
+        wait(crash ? 12 : 1);
+        assert.deepEqual(hosts(b), ["bob"]);
+
+        const after = b.net.server.world.save();
+        assert.deepEqual(after.taken.map((t) => t[0]).sort(), killed.sort());
+        assert.equal(after.itemCount, before.itemCount);
+        if(!crash) assert.deepEqual(after.items.map((i) => i[0]), items.map((i) => i[0]));
+        assert.equal(isThere(b, spared)[1], spared);
+
+        wait(32);
+        assert.deepEqual(b.net.server.world.save().taken, [], "mobs respawn on time");
+        assert.deepEqual(b.net.server.world.save().items, [], "dropped items disappear");
+        b.crash();
+    });
+}
+
+test("a broken copy of the world leads to a new one", () => {
+    const errors = [], error = log.error;
+    log.error = (message) => errors.push(message);
+    for(const state of [{}, [], "x", 5, { mobs: [["constructor", 40, 210, 40, 210, 5, 0]] }, { mobs: [[1, 2]] },
+            { taken: [[1, 1]], cleared: [], itemCount: 0 }, { cleared: [], itemCount: 0, items: [[50, 35, 40, 210, 9000, 0, []]] },
+            { cleared: [], itemCount: 1e300 }, { cleared: [], itemCount: 1, items: [null] }]) {
+        const world = startServer(structuredClone(map), state, 0);
+        assert.deepEqual(world.save().taken, []);
+        world.stop();
+    }
+    assert.equal(errors.length, 10);
+    log.error = error;
 });
 
 test("moving with a mob in pursuit works", () => {

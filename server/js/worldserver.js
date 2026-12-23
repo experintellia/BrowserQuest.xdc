@@ -33,6 +33,7 @@ module.exports = World = cls.Class.extend({
         this.mobs = {};
         this.attackers = {};
         this.items = {};
+        this.residents = {}; // the mobs and static items of the map, also while they are waiting to respawn
         this.equipping = {};
         this.hurt = {};
         this.npcs = {};
@@ -369,6 +370,7 @@ module.exports = World = cls.Class.extend({
     addMob: function(mob) {
         this.addEntity(mob);
         this.mobs[mob.id] = mob;
+        this.residents[mob.id] = mob;
     },
     
     addNpc: function(kind, x, y) {
@@ -407,6 +409,7 @@ module.exports = World = cls.Class.extend({
     addStaticItem: function(item) {
         item.isStatic = true;
         item.onRespawn(this.addStaticItem.bind(this, item));
+        this.residents[item.id] = item;
         
         return this.addItem(item);
     },
@@ -811,16 +814,20 @@ module.exports = World = cls.Class.extend({
         }
     },
     
-    handleItemDespawn: function(item) {
-        var self = this;
+    /**
+     * @param {Number} [remaining] Milliseconds until the item is gone
+     */
+    handleItemDespawn: function(item, remaining) {
+        var self = this,
+            total = 14000;
         
         if(item) {
             item.handleDespawn({
-                beforeBlinkDelay: 10000,
+                beforeBlinkDelay: Math.max(0, (remaining || total) - 4000),
                 blinkCallback: function() {
                     self.pushToAdjacentGroups(item.group, new Messages.Blink(item));
                 },
-                blinkingDuration: 4000,
+                blinkingDuration: Math.min(4000, remaining || total),
                 despawnCallback: function() {
                     self.pushToAdjacentGroups(item.group, new Messages.Destroy(item));
                     self.removeEntity(item);
@@ -857,6 +864,102 @@ module.exports = World = cls.Class.extend({
                 area.addToArea(mob);
             }
         });
+    },
+    
+    /**
+     * What another host needs to continue this world: everything that differs from a new one,
+     * except for the players, who bring their own state. Times are what remains, as clocks differ.
+     * The ids of mobs and static items follow from the map and are the same everywhere.
+     */
+    save: function() {
+        var now = Date.now(),
+            mobs = [],
+            taken = [],
+            items = [];
+        
+        _.each(this.residents, function(entity, id) {
+            if(!(id in this.entities)) {
+                taken.push([entity.id, entity.respawnAt - now]);
+            }
+            if(entity.type === "mob") {
+                if(entity.area instanceof MobArea || (id in this.entities && (entity.isAway() || !entity.hasFullHealth()))) {
+                    mobs.push([entity.id, entity.x, entity.y, entity.spawningX, entity.spawningY, entity.hitPoints, entity.isAway() ? 1 : 0]);
+                }
+            }
+        }, this);
+        _.each(this.items, function(item) {
+            if(!item.isStatic) {
+                items.push([item.id, item.kind, item.x, item.y, item.despawnAt - now, item.isFromChest ? 1 : 0, item.items || []]);
+            }
+        });
+        return {
+            mobs: mobs,
+            taken: taken,
+            items: items,
+            itemCount: this.itemCount,
+            cleared: _.map(this.chestAreas, function(area) { return area.hasCompletelyRespawned ? 0 : 1; })
+        };
+    },
+    
+    /**
+     * Continues a world that another host has saved. Has to be called before any player enters.
+     * The data comes from another device: throws if it is not valid.
+     * @param {Number} elapsed Milliseconds since it was saved
+     */
+    restore: function(state, elapsed) {
+        var self = this,
+            assert = function(condition) {
+                if(!condition) {
+                    throw new Error("Invalid world");
+                }
+            },
+            remaining = function(time, max) {
+                assert(_.isNumber(time));
+                return Math.max(1, Math.min(time - elapsed, max));
+            };
+        
+        _.each(state.mobs, function(m) {
+            var mob = self.mobs[m[0]];
+            
+            assert(_.isNumber(m[0]) && mob && self.isValidPosition(m[1], m[2]) && self.isValidPosition(m[3], m[4]) && _.isNumber(m[5]));
+            mob.spawningX = m[3];
+            mob.spawningY = m[4];
+            mob.hitPoints = Math.max(1, Math.min(m[5], mob.maxHitPoints));
+            self.moveEntity(mob, m[1], m[2]);
+            if(m[6]) {
+                mob.returnToSpawningPosition();
+            }
+        });
+        
+        // Do not reward anyone for the mobs that are removed here
+        _.each(this.chestAreas, function(area) { area.hasCompletelyRespawned = false; });
+        _.each(state.taken, function(t) {
+            var entity = self.residents[t[0]];
+            
+            assert(_.isNumber(t[0]) && entity && entity.id in self.entities);
+            entity.respawnDelay = remaining(t[1], 30000);
+            self.removeEntity(entity);
+        });
+        _.each(this.chestAreas, function(area, i) { area.hasCompletelyRespawned = !state.cleared[i]; });
+        
+        assert(_.isNumber(state.itemCount) && state.itemCount < 1e9);
+        this.itemCount = Math.max(this.itemCount, state.itemCount);
+        _.each(state.items, function(i) {
+            var item;
+            
+            assert(/^9\d{1,9}$/.test(i[0]) && !(i[0] in self.entities) && self.isValidPosition(i[2], i[3]));
+            assert(i[1] === Types.Entities.CHEST ? _.isArray(i[6]) && _.all(i[6], Types.isItem) : Types.isItem(i[1]));
+            if(i[4] > elapsed) {
+                item = i[1] === Types.Entities.CHEST ? new Chest(i[0], i[2], i[3]) : new Item(i[0], i[1], i[2], i[3]);
+                item.items = i[6];
+                item.isFromChest = !!i[5];
+                self.addItem(item);
+                self.handleItemDespawn(item, remaining(i[4], 14000));
+            }
+        });
+        
+        // The first player might get here before these are processed, and see what was removed above
+        this.map.forEachGroup(function(id) { self.groups[id].incoming = []; });
     },
     
     updatePopulation: function(totalPlayers) {

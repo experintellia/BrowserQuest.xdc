@@ -103,8 +103,11 @@ module.exports = Mob = Character.extend({
     },
     
     handleRespawn: function() {
-        var delay = 30000,
+        var delay = this.respawnDelay || 30000,
             self = this;
+        
+        this.respawnDelay = null;
+        this.respawnAt = Date.now() + delay;
         
         if(this.area && this.area instanceof MobArea) {
             // Respawn inside the area if part of a MobArea
@@ -138,6 +141,7 @@ module.exports = Mob = Character.extend({
         this.clearTarget();
         
         this.returnTimeout = setTimeout(function() {
+            self.returnTimeout = null;
             self.resetPosition();
             self.move(self.x, self.y);
         }, delay);
@@ -156,6 +160,13 @@ module.exports = Mob = Character.extend({
     
     updateHitPoints: function() {
         this.resetHitPoints(Properties.getHitPoints(this.kind));
+    },
+    
+    /**
+     * Whether the mob is fighting, or still has to go back to its place after that.
+     */
+    isAway: function() {
+        return this.hatelist.length > 0 || !!this.returnTimeout;
     },
     
     distanceToSpawningPoint: function(x, y) {

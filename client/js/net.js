@@ -10,7 +10,8 @@
  *   messengers without realtime channels.
  * - Two hosts find each other: the one that has been hosting for longer wins, the
  *   other one stops and joins it together with its players.
- * - The host leaves, or its app goes to the background: another player takes over.
+ * - The host leaves, or its app goes to the background: another player takes over
+ *   and continues the world from the last copy that the host has sent.
  *
  * Whenever a player is connected to a (new) world, "go" is delivered, as the
  * original server did after accepting a WebSocket. The game answers with HELLO.
@@ -22,7 +23,8 @@
  *   beacon   {t:"H", id, since, peers:{peerId:[session, ack]}}
  *   to host  {t:"C", id, to, n:session, ack, join, hidden, m:[[seq, message]...]}
  *   to peers {t:"S", id, m:{peerId:[session, [[seq, message]...]]}}
- *   goodbye  {t:"B", id, since, next:peerId of the new host}
+ *   goodbye  {t:"B", id, since, next:peerId of the new host, world}
+ *   world    {t:"W", id, world}   what the next host needs, see save() in server/js/worldserver.js
  */
 define(function() {
 
@@ -31,6 +33,7 @@ define(function() {
         HOST_TIMEOUT = 5000,     // without a beacon for this long, the host is gone
         PEER_TIMEOUT = 10000,    // same for the other players
         DISCOVERY_TIME = 4000,   // how long to look for a host after joining the channel
+        WORLD_INTERVAL = 5000,   // how often the host sends a copy of the world
         ELECTION_STEP = 1500,    // players take over one after the other, this far apart
         MAX_PACKET = 100000;     // the channel drops anything above 128000 bytes
 
@@ -92,7 +95,8 @@ define(function() {
 
     /**
      * @param {Object} webxdc The webxdc API
-     * @param {Function} startWorld Returns a new game server, see server/js/main.js
+     * @param {Function} startWorld Returns a new game server, see server/js/main.js. Takes the
+     *   state of the world to continue, if any, and how many milliseconds ago it was saved
      * @param {Function} isHidden Whether this page is in the background
      */
     var Net = Class.extend({
@@ -108,6 +112,7 @@ define(function() {
             this.server = null;     // {world, since, peers} if this peer is the host
             this.uplink = null;     // connection to the host
             this.session = 0;
+            this.world = null;      // {state, at}, the latest copy of the world
             this.retired = {};      // hosts that said goodbye, and when they had started
             this.outbox = null;
             this.message_callback = null;
@@ -238,6 +243,7 @@ define(function() {
                     case "C": this.receiveFromPeer(packet); break;
                     case "S": this.receiveFromHost(packet); break;
                     case "B": this.receiveGoodbye(packet); break;
+                    case "W": this.receiveWorld(packet); break;
                 }
             } catch(e) {
                 log.error("Error while handling a packet: " + (e.stack || e));
@@ -288,7 +294,14 @@ define(function() {
                 this.dropPeer(packet.id);
             } else if(this.host && this.host.id === packet.id) {
                 this.retired[packet.id] = packet.since;
+                this.receiveWorld(packet);
                 this.loseHost(packet.next);
+            }
+        },
+
+        receiveWorld: function(packet) {
+            if(!this.server && this.host && this.host.id === packet.id && packet.world) {
+                this.world = { state: packet.world, at: Date.now() };
             }
         },
 
@@ -360,7 +373,10 @@ define(function() {
             log.info("Hosting the world");
             this.closeUplink();
             this.host = { id: this.id, since: since, peers: {}, seen: since };
-            this.server = { world: this.startWorld(), peers: {} };
+            this.server = {
+                world: this.world ? this.startWorld(this.world.state, since - this.world.at) : this.startWorld(),
+                peers: {}
+            };
 
             // The host's own player: same interface as Link, without the network.
             // Copying messages keeps client and server from sharing (and changing) arrays.
@@ -397,6 +413,13 @@ define(function() {
             _.each(this.server.peers, function(peer) { peer.link.closed = true; });
             this.server = null;
             this.closeUplink();
+        },
+
+        sendWorld: function() {
+            this.world = { state: this.server.world.save(), at: Date.now() };
+            if(!_.isEmpty(this.server.peers)) {
+                this.broadcast({ t: "W", world: this.world.state });
+            }
         },
 
         sendBeacon: function() {
@@ -492,7 +515,8 @@ define(function() {
 
         handOver: function(next) {
             this.retired[this.id] = this.host.since;
-            this.broadcast({ t: "B", next: next, since: this.host.since });
+            this.world = { state: this.server.world.save(), at: Date.now() };
+            this.broadcast({ t: "B", next: next, since: this.host.since, world: this.world.state });
             this.stopServer();
             this.loseHost(next);
         },
@@ -537,6 +561,9 @@ define(function() {
                     }
                 });
                 this.sendBeacon();
+                if(!this.world || now - this.world.at >= WORLD_INTERVAL) {
+                    this.sendWorld();
+                }
                 this.yieldIfHidden();
             } else if(this.host && now - this.host.seen > HOST_TIMEOUT) {
                 this.lastTick = now;

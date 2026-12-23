@@ -9,6 +9,7 @@ module.exports = Item = Entity.extend({
     handleDespawn: function(params) {
         var self = this;
         
+        this.despawnAt = Date.now() + params.beforeBlinkDelay + params.blinkingDuration;
         this.blinkTimeout = setTimeout(function() {
             params.blinkCallback();
             self.despawnTimeout = setTimeout(params.despawnCallback, params.blinkingDuration);
@@ -24,12 +25,14 @@ module.exports = Item = Entity.extend({
         }
         
         if(this.isStatic) {
-            this.scheduleRespawn(30000);
+            this.scheduleRespawn(this.respawnDelay || 30000);
+            this.respawnDelay = null;
         }
     },
     
     scheduleRespawn: function(delay) {
         var self = this;
+        this.respawnAt = Date.now() + delay;
         setTimeout(function() {
             if(self.respawn_callback) {
                 self.respawn_callback();

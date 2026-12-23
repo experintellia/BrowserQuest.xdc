@@ -6,7 +6,12 @@ var _ = require("underscore"),
     World = require("./worldserver"),
     Player = require("./player");
 
-module.exports = function startServer(mapData) {
+/**
+ * @param {Object} mapData maps/world_server.json
+ * @param {Object} [state] The result of save(), from the previous host of this world
+ * @param {Number} [elapsed] Milliseconds since then
+ */
+module.exports = function startServer(mapData, state, elapsed) {
     var connections = {},
         // Never reuse an id: clients may still hold references to old ones.
         // The leading digit is what keeps ids apart from mobs, npcs and items.
@@ -18,6 +23,15 @@ module.exports = function startServer(mapData) {
     world.onPlayerAdded(function() { world.updatePopulation(); });
     world.onPlayerRemoved(function() { world.updatePopulation(); });
     world.run(mapData);
+    if(state) {
+        try {
+            world.restore(state, elapsed);
+        } catch(e) {
+            log.error("Could not continue the world, starting a new one: " + e);
+            world.stop();
+            return startServer(mapData);
+        }
+    }
 
     return {
         /**
@@ -58,6 +72,10 @@ module.exports = function startServer(mapData) {
             connections[id] = connection;
             world.connect_callback(new Player(connection, world));
             return connection;
+        },
+
+        save: function() {
+            return world.save();
         },
 
         stop: function() {
