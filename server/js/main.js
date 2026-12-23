@@ -2,8 +2,7 @@
  * Runs one BrowserQuest world inside the page of the peer that is currently
  * hosting (see client/js/net.js). Replaces the original Node.js entry point.
  */
-var _ = require("underscore"),
-    World = require("./worldserver"),
+var World = require("./worldserver"),
     Player = require("./player");
 
 /**

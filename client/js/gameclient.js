@@ -453,8 +453,10 @@ define(['player', 'entityfactory'], function(Player, EntityFactory) {
             this.sendMessage(ids);
         },
     
-        sendZone: function() {
-            this.sendMessage([Types.Messages.ZONE]);
+        sendZone: function(player) {
+            this.sendMessage([Types.Messages.ZONE,
+                              player.gridX,
+                              player.gridY]);
         },
     
         sendOpen: function(chest) {

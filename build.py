@@ -52,11 +52,14 @@ return require("main");
 
 
 def check():
-    """Files that the HTML and CSS refer to, but that are missing or on the network."""
+    """Files that the HTML and CSS refer to, but that are missing or on the network, and incomplete sprites."""
     with zipfile.ZipFile(XDC) as z:
         names = z.namelist()
         assert "index.html" in names
         assert not any(n.endswith("webxdc.js") for n in names), "webxdc.js is provided by the messenger"
+        sprites = re.search(r"this\.spriteNames = \[(.*?)\]", z.read("js/game.js").decode(), re.S)[1]
+        for name in re.findall(r'"([\w-]+)"', sprites):
+            assert f"img/1/{name}.png" in names and (ROOT / f"client/sprites/{name}.json").exists(), f"sprite {name} is incomplete"
         for n in names:
             if n.endswith((".html", ".css", ".js")):
                 text = z.read(n).decode()

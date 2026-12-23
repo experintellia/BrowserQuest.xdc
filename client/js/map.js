@@ -220,7 +220,7 @@ define(['area'], function(Area) {
                 queue = [start];
             
             if(start[0] < 4) {
-                return null;
+                return this.room = null;
             }
             if(this.room && start in this.room) {
                 return this.room;

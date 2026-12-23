@@ -52,7 +52,8 @@ function(Camera, Item, Character, Player) {
             this.barHeight = this.portrait ? 90 : 34; // see #container in main.css
             // The number of rows that fills the screen best. The view moves by two rows less than that,
             // and with these numbers it never touches more than two of the server's zones, which are
-            // 12 rows high. The server only tells about the player's zone and the ones next to it.
+            // 12 rows high. The server only tells about the player's zone and the ones next to it, so
+            // monsters may be missing in the outermost row at the top and bottom.
             this.rows = !this.mobile ? 14 : _.max([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 26], function(rows) {
                 var h = rows * 32 + self.barHeight;
                 
@@ -525,7 +526,7 @@ function(Camera, Item, Character, Player) {
         drawOtherRooms: function(ctx) {
             var map = this.game.map,
                 player = this.game.player,
-                room = player && map.getRoom(player.gridX, player.gridY),
+                room = player ? map.getRoom(player.gridX, player.gridY) : map.room, // no player: they are dead
                 size = this.tilesize * this.scale;
             
             if(room) {

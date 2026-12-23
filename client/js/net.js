@@ -109,7 +109,7 @@ define(function() {
 
             this.playing = false;
             this.host = null;       // {id, since, peers, seen}
-            this.server = null;     // {world, since, peers} if this peer is the host
+            this.server = null;     // {world, peers} if this peer is the host
             this.uplink = null;     // connection to the host
             this.session = 0;
             this.world = null;      // {state, at}, the latest copy of the world

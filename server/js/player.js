@@ -80,7 +80,9 @@ module.exports = Player = Character.extend({
                 self.server.pushSpawnsToPlayer(self, message);
             }
             else if(action === Types.Messages.ZONE) {
-                self.zone_callback();
+                if(self.server.isValidPosition(message[1], message[2])) {
+                    self.zone_callback(message[1], message[2]);
+                }
             }
             else if(action === Types.Messages.CHAT) {
                 var msg = Utils.sanitize(message[1]);
@@ -88,7 +90,7 @@ module.exports = Player = Character.extend({
                 // Sanitized messages may become empty. No need to broadcast empty chat messages.
                 if(msg && msg !== "") {
                     msg = msg.substr(0, 60); // Enforce maxlength of chat input
-                    self.broadcastToZone(new Messages.Chat(self, msg), false);
+                    self.broadcast(new Messages.Chat(self, msg), false); // the clients pick what is on their screen
                 }
             }
             else if(action === Types.Messages.MOVE) {
@@ -282,12 +284,6 @@ module.exports = Player = Character.extend({
         }
     },
     
-    broadcastToZone: function(message, ignoreSelf) {
-        if(this.broadcastzone_callback) {
-            this.broadcastzone_callback(message, ignoreSelf === undefined ? true : ignoreSelf);
-        }
-    },
-    
     onExit: function(callback) {
         this.exit_callback = callback;
     },
@@ -314,10 +310,6 @@ module.exports = Player = Character.extend({
     
     onBroadcast: function(callback) {
         this.broadcast_callback = callback;
-    },
-    
-    onBroadcastToZone: function(callback) {
-        this.broadcastzone_callback = callback;
     },
     
     equip: function(item) {

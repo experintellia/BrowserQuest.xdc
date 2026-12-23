@@ -166,7 +166,7 @@ test("a host in the background hands the world over", () => {
     b.crash();
 });
 
-const { WHO, LIST, HIT, KILL } = Types.Messages;
+const { WHO, LIST, HIT, KILL, ZONE } = Types.Messages;
 const last = (player, type) => player.received.filter((m) => m[0] === type).pop();
 const isThere = (player, id) => {
     player.received = [];
@@ -180,7 +180,7 @@ for(const crash of [false, true]) {
         const join = chat(0);
         const a = join("alice");
         wait(6);
-        const b = join("bob");
+        const b = join("bob", { x: a.x, y: a.y });
         wait(6);
 
         a.net.send([WHO, ...a.received.find((m) => m[0] === LIST).slice(1)]);
@@ -351,4 +351,178 @@ test("invalid messages get a player disconnected, not the others", () => {
 
 test("the server bundle leaves the client's globals alone", () => {
     assert.deepEqual(Object.getOwnPropertyNames(globalThis).filter((name) => !globals.includes(name)), []);
+});
+
+test("chat reaches the neighbouring zone", () => {
+    const join = chat(0), a = join("alice", { x: 20, y: 203 });
+    wait(6);
+    const b = join("bob", { x: 20, y: 208 });
+    wait(2);
+    a.net.send([CHAT, "hello"]);
+    wait(1);
+    assert.equal(heard(b, "hello"), 1);
+
+    // On her way to somewhere two zones away, alice still sees bob, and he sees her
+    a.received = [];
+    b.received = [];
+    a.net.send([MOVE, 20, 230]);
+    a.net.send([ZONE, 20, 208]);
+    b.net.send([CHAT, "bye"]);
+    wait(1);
+    assert.equal(heard(a, "bye"), 1);
+    assert.equal(last(b, Types.Messages.DESTROY), undefined);
+    [a, b].forEach((p) => p.crash());
+});
+
+test("a mob attacks the next player after the first one has gone", () => {
+    const world = startServer(structuredClone(map));
+    const [a, b] = [0, 1].map((i) => {
+        const player = { received: [] };
+        player.connection = world.connect((m) => m !== "go" && player.received.push(...(Array.isArray(m[0]) ? m : [m])));
+        player.connection.receive([HELLO, "p" + i, 21, 60, 40, 212, 0, 0]);
+        return player;
+    });
+    wait(1);
+    const who = () => { b.received = b.received.filter((m) => m[0] !== SPAWN); b.connection.receive([WHO, id]); wait(0.1); return last(b, SPAWN); };
+    b.connection.receive([WHO, ...last(b, LIST).slice(1)]);
+    wait(1);
+    const id = b.received.find((m) => m[0] === SPAWN && Types.isMob(m[2]))[1];
+    const bob = last(b, WELCOME)[1];
+    a.connection.receive([Types.Messages.AGGRO, id]);
+    a.connection.receive([HIT, id]);
+    b.connection.receive([Types.Messages.AGGRO, id]);
+    assert.notEqual(who()[6], bob);
+    a.connection.receive([Types.Messages.TELEPORT, 157, 142]);
+    wait(0.1);
+    assert.equal(who()[6], bob, "the mob's target");
+
+    // Now nobody is at the fight anymore: the mob goes home and does not follow into the cave
+    const c = { received: [] };
+    c.connection = world.connect((m) => m !== "go" && c.received.push(...(Array.isArray(m[0]) ? m : [m])));
+    c.connection.receive([HELLO, "p2", 21, 60, 40, 212, 0, 0]);
+    b.connection.receive([Types.Messages.AGGRO, id]);
+    c.connection.receive([Types.Messages.AGGRO, id]);
+    c.connection.receive([Types.Messages.TELEPORT, 157, 142]);
+    b.connection.close();
+    wait(3);
+    assert.deepEqual(world.save().mobs.filter((m) => m[0] === id && (m[6] || m[1] !== m[3] || m[2] !== m[4])), []);
+    world.stop();
+});
+
+test("the next host continues with the same mobs", () => {
+    const join = chat(0), a = join("alice", { x: 40, y: 212 });
+    wait(6);
+    const b = join("bob", { x: 40, y: 212 });
+    wait(6);
+    a.net.send([WHO, ...last(a, LIST).slice(1)]);
+    wait(1);
+    const [killed, hurt] = a.received.filter((m) => m[0] === SPAWN && Types.isMob(m[2])).map((m) => m[1]);
+    while(!last(a, KILL)) {
+        a.net.send([HIT, killed]);
+        wait(0.1);
+    }
+    wait(10);
+    a.net.send([HIT, hurt]);
+    wait(0.5);
+    const find = (p) => p.net.server.world.save().mobs.find((m) => m[0] === hurt), before = find(a);
+    assert(before);
+    a.net.leave();
+    a.crash();
+    wait(1);
+    assert.deepEqual(find(b).slice(0, 6), before.slice(0, 6));
+    const left = b.net.server.world.save().taken.find((t) => t[0] === killed)[1];
+    assert(left > 15000 && left < 20500, `respawns in ${left} ms`);
+    b.crash();
+});
+
+test("characters are saved, merged and protected from broken data", () => {
+    const Storage = load("js/storage.js");
+    const start = (history) => {
+        const messenger = {
+            selfAddr: "me", sendUpdateInterval: 1000, sent: [], reloads: 0,
+            setUpdateListener(callback) { this.listener = callback; history.forEach((payload) => callback({ payload })); },
+            sendUpdate(update) { this.sent.push(update.payload); this.listener(structuredClone(update)); }
+        };
+        globalThis.location = { reload() { messenger.reloads++; } };
+        const storage = new Storage(messenger);
+        storage.load(() => {});
+        return [storage, messenger];
+    };
+    const data = (weapon, armor, unlocked, more) => ({ hasAlreadyPlayed: true, player: { name: "Me", weapon, armor, image: weapon + armor },
+        achievements: { unlocked, ratCount: 0, skeletonCount: 0, totalKills: 0, totalDmg: 0, totalRevives: 0, ...more } });
+    const mine = (d) => ({ addr: "me", device: "other", data: d });
+
+    const good = mine(data("goldensword", "goldenarmor", [1, 2], { totalKills: 7 }));
+    const late = mine(data("sword2", "clotharmor", [3], { totalKills: 5 }));
+    const { player, achievements } = start([good, { ...late, addr: "you" }, late])[0].data;
+    assert.deepEqual(player, { name: "Me", weapon: "goldensword", armor: "goldenarmor", image: "goldenswordgoldenarmor" });
+    assert.deepEqual(achievements.unlocked, [1, 2, 3]);
+    assert.equal(achievements.totalKills, 7);
+
+    const junk = [null, 5, "x", {}, [], { toString: 0 }];
+    for(const x of junk) {
+        const [storage] = start([good, x, { addr: x, data: good.data }, mine(x), mine({ hasAlreadyPlayed: true, player: x, achievements: x }),
+            mine({ player: { name: x, weapon: x, armor: x, image: x }, achievements: { unlocked: x, totalKills: x } }),
+            mine({ player: { name: "Me", weapon: x, armor: "constructor", image: x }, achievements: { unlocked: [x] } })]);
+        assert.equal(storage.data.player.weapon, "goldensword");
+        assert.equal(storage.data.player.armor, "goldenarmor");
+        assert(["Me", "x"].includes(storage.data.player.name));
+        assert(storage.data.achievements.unlocked.every(Number.isInteger));
+    }
+    assert.equal(start([mine({ hasAlreadyPlayed: true, player: null })])[0].hasAlreadyPlayed(), false);
+
+    // Starting over is not undone by the old data
+    const [storage, messenger] = start([good]);
+    storage.clear();
+    storage.initPlayer("New");
+    storage.savePlayer("picture", "clotharmor", "sword1");
+    storage.flush();
+    for(const history of [[good, ...messenger.sent], [...messenger.sent, good], [...messenger.sent, late, good]]) {
+        const [again] = start(history);
+        assert.deepEqual(again.data.player, { name: "New", weapon: "sword1", armor: "clotharmor", image: "picture" });
+        assert.deepEqual(again.data.achievements.unlocked, []);
+    }
+
+    // Whatever comes, there is something to play with
+    const { weapon, armor } = start([mine({ player: { name: "x", weapon: null, armor: "firefox" } })])[0].data.player;
+    assert.deepEqual([weapon, armor], ["sword1", "clotharmor"]);
+});
+
+test("updates while the app is open", async () => {
+    const Storage = load("js/storage.js");
+    let listener, reloads = 0;
+    const sent = [];
+    globalThis.location = { reload() { reloads++; } };
+    const storage = new Storage({ selfAddr: "me", sendUpdateInterval: 1000,
+        setUpdateListener(callback) { listener = callback; },
+        sendUpdate(update) { sent.push(update.payload); listener(structuredClone(update)); } });
+    await new Promise((resolve) => storage.load(resolve));
+
+    storage.initPlayer("Me");
+    storage.savePlayer("picture", "clotharmor", "sword1");
+    storage.saveItem("weapon", "axe");
+    wait(1);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].data.player.weapon, "axe");
+    const other = (addr, weapon, name = "Me") => listener({ payload: { addr, device: "other", data: { hasAlreadyPlayed: true, player: { name, weapon, armor: "clotharmor" } } } });
+    other("you", "goldensword");
+    other("me", "sword2");
+    assert.equal(reloads, 0, "nothing new");
+    storage.incrementTotalKills();
+    other("me", "goldensword");
+    assert.equal(reloads, 1);
+    assert.equal(sent.length, 2, "the kill is not lost");
+    assert.equal(sent[1].data.achievements.totalKills, 1);
+});
+
+test("all client modules exist and can be parsed", () => {
+    for(const name of fs.readdirSync(path.join(dist, "js")).filter((name) => name.endsWith(".js"))) {
+        const code = fs.readFileSync(path.join(dist, "js", name), "utf8");
+        new vm.Script(code, { filename: name });
+        for(const [, list] of code.matchAll(/\b(?:define|require)\(\s*\[([^\]]*)\]/g)) {
+            for(const [, module] of list.matchAll(/["']([^"']+)["']/g)) {
+                assert(module === "jquery" || fs.existsSync(path.join(dist, "js", module + ".js")), `${name} needs ${module}`);
+            }
+        }
+    }
 });

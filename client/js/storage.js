@@ -30,7 +30,7 @@ define(function() {
             Promise.resolve(this.webxdc.setUpdateListener(function(update) {
                 var payload = update.payload;
                 
-                if(!payload || !payload.addr) {
+                if(!payload || typeof payload.addr !== "string") {
                     return; // must not keep the app from starting
                 }
                 self.heroes[payload.addr] = true;
@@ -38,13 +38,16 @@ define(function() {
                     return;
                 }
                 if(!loaded) {
-                    _.extend(self.data, payload.data);
+                    self.merge(payload.data);
                 } else if(payload.device !== self.device) {
-                    // The user is playing on another device. Saving what we have here would
-                    // overwrite that progress, so start over with the data from there.
-                    // ponytail: loses up to a minute of kill counts, merge the data if that matters
-                    self.changed = {};
-                    window.location.reload();
+                    var before = self.getHero();
+                    
+                    self.merge(payload.data);
+                    if(self.getHero() !== before) {
+                        // The user has achieved something on another device: continue with that
+                        self.flush();
+                        window.location.reload();
+                    }
                 }
             }, 0)).then(function() {
                 loaded = true;
@@ -52,14 +55,72 @@ define(function() {
             });
         },
     
-        resetData: function() {
+        /**
+         * Adds saved data to what we have. Updates of the user's other devices may arrive late, and
+         * others in the chat can send anything, so this neither relies on the order nor on the content.
+         * Equipment and counters only ever get better, until the user starts over with a new hero.
+         */
+        merge: function(data) {
+            var number = data && _.isNumber(data.hero) ? data.hero : 0,
+                saved = data && data.player,
+                savedAchievements = data && data.achievements,
+                player, achievements,
+                getRank = function(ranks, name) {
+                    return _.isString(name) ? _.indexOf(ranks, Types.getKindFromString(name)) : -1;
+                };
+            
+            if(number > this.data.hero) {
+                this.changed = {};
+                this.resetData(number);
+            } else if(number < this.data.hero) {
+                return;
+            }
+            player = this.data.player;
+            achievements = this.data.achievements;
+            if(saved && _.isString(saved.name) && saved.name) {
+                this.data.hasAlreadyPlayed = true;
+                player.name = saved.name.slice(0, 15);
+                _.each({ weapon: Types.rankedWeapons, armor: Types.rankedArmors }, function(ranks, type) {
+                    if(getRank(ranks, saved[type]) > getRank(ranks, player[type])) {
+                        player[type] = saved[type];
+                        player.image = "";
+                    }
+                });
+                if(_.isString(saved.image) && saved.weapon === player.weapon && saved.armor === player.armor) {
+                    player.image = saved.image;
+                }
+            }
+            if(savedAchievements) {
+                _.each(achievements, function(value, key) {
+                    var other = savedAchievements[key];
+                    
+                    if(key === "unlocked") {
+                        achievements.unlocked = _.union(value, _.isArray(other) ? _.filter(other, _.isNumber) : []);
+                    } else if(_.isNumber(other)) {
+                        achievements[key] = Math.max(value, other);
+                    }
+                });
+            }
+        },
+        
+        getHero: function() {
+            var player = this.data.player;
+            
+            return [this.data.hero, player.name, player.weapon, player.armor, this.getAchievementCount()].join();
+        },
+    
+        /**
+         * @param {Number} [hero] How many times the user has started over
+         */
+        resetData: function(hero) {
             this.data = {
+                hero: hero || 0,
                 hasAlreadyPlayed: false,
                 player: {
                     name: "",
-                    weapon: "",
-                    armor: "",
-                    image: ""
+                    weapon: "sword1",
+                    armor: "clotharmor",
+                    image: "" // drawn when the game starts if there is none that fits
                 },
                 achievements: {
                     unlocked: [],
@@ -91,7 +152,7 @@ define(function() {
          * Saves pending changes right now.
          */
         flush: function() {
-            var data = _.isEmpty(this.changed) ? null : { hasAlreadyPlayed: this.data.hasAlreadyPlayed },
+            var data = _.isEmpty(this.changed) ? null : { hero: this.data.hero },
                 update;
             
             clearTimeout(this.saveTimeout);
@@ -113,7 +174,7 @@ define(function() {
         },
     
         clear: function() {
-            this.resetData();
+            this.resetData(this.data.hero + 1);
             this.save("player");
             this.save("achievements");
         },
@@ -142,6 +203,16 @@ define(function() {
             this.data.player.armor = armor;
             this.data.player.weapon = weapon;
             this.save("player");
+        },
+    
+        /**
+         * Saves a new weapon or armor. savePlayer() follows once it has stopped blinking, unless
+         * the player dies or closes the app before.
+         */
+        saveItem: function(type, name) {
+            this.data.player[type] = name;
+            this.data.player.image = "";
+            this.save("player", 3000); // so that it usually takes only one update
         },
     
         // Achievements

@@ -18,7 +18,6 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
         
             // modes
             this.isLootMoving = false;
-            this.isSwitchingWeapon = true;
         },
     
         loot: function(item) {
@@ -37,7 +36,7 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
                     msg = "You are wearing a better armor";
                 } else if(item.type === "weapon") {
                     rank = Types.getWeaponRank(item.kind);
-                    currentRank = Types.getWeaponRank(Types.getKindFromString(this.weaponName));
+                    currentRank = Types.getWeaponRank(Types.getKindFromString(this.getWeaponName()));
                     msg = "You are wielding a better weapon";
                 }
 
@@ -86,7 +85,7 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
         },
     
         getWeaponName: function() {
-            return this.weaponName;
+            return this.newWeaponName || this.weaponName; // the latter is null every now and then while blinking
         },
     
         setWeaponName: function(name) {
@@ -108,12 +107,10 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
             };
         
             if(newWeaponName !== this.getWeaponName()) {
-                if(this.isSwitchingWeapon) {
-                    clearInterval(blanking);
-                }
-            
+                clearInterval(this.weaponBlinking);
                 this.switchingWeapon = true;
-                var blanking = setInterval(function() {
+                this.newWeaponName = newWeaponName;
+                this.weaponBlinking = setInterval(function() {
                     if(toggle()) {
                         self.setWeaponName(newWeaponName);
                     } else {
@@ -122,8 +119,9 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
 
                     count -= 1;
                     if(count === 1) {
-                        clearInterval(blanking);
+                        clearInterval(self.weaponBlinking);
                         self.switchingWeapon = false;
+                        self.newWeaponName = null;
                     
                         if(self.switch_callback) {
                             self.switch_callback();
@@ -144,19 +142,16 @@ define(['character', 'exceptions'], function(Character, Exceptions) {
             };
         
             if(newArmorSprite && newArmorSprite.id !== this.getSpriteName()) {
-                if(this.isSwitchingArmor) {
-                    clearInterval(blanking);
-                }
-            
+                clearInterval(this.armorBlinking);
                 this.isSwitchingArmor = true;
                 self.setSprite(newArmorSprite);
                 self.setSpriteName(newArmorSprite.id);
-                var blanking = setInterval(function() {
+                this.armorBlinking = setInterval(function() {
                     self.setVisible(toggle());
 
                     count -= 1;
                     if(count === 1) {
-                        clearInterval(blanking);
+                        clearInterval(self.armorBlinking);
                         self.isSwitchingArmor = false;
                     
                         if(self.switch_callback) {

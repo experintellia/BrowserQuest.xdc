@@ -73,7 +73,7 @@ define(['character', 'timer'], function(Character, Timer) {
                 }
             });
         
-            if(z) {
+            if(z && z === this.game.currentZoning) { // otherwise the player has just gone through a door
                 if(z.inProgress) {
                     z.step(this.game.currentTime);
                 }

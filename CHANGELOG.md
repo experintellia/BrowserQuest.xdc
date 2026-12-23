@@ -3,6 +3,21 @@
 What changed for players in each release. For the full technical history, see
 `git log`.
 
+## [0.1.1] - 2026-12-23
+
+### Fixed
+
+- Phones: the picture no longer stays behind when you walk through a door, which
+  left you invisible until you turned the phone or opened the app again.
+- Phones: chat reaches everyone who sees you on their screen, and players with
+  phones of different sizes no longer miss each other.
+- Playing on several devices: progress that arrives late from one of them no
+  longer replaces better equipment and achievements.
+- New equipment is kept if you die or close the app right after picking it up,
+  and dying with a fire potion no longer costs you your armor.
+- Monsters keep fighting when they turn from a dead player to a friend.
+- Broken data in the chat can no longer keep the game from starting.
+
 ## [0.1.0] - 2026-12-23
 
 First release of BrowserQuest as a webxdc app.

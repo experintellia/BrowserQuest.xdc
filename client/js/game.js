@@ -730,6 +730,11 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         self.showNotification("Welcome back to BrowserQuest!");
                     }
                     self.storage.setPlayerName(name);
+                    if(!self.storage.data.player.image) {
+                        self.storage.savePlayer(self.renderer.getPlayerImage(),
+                                                self.player.getSpriteName(),
+                                                self.player.getWeaponName());
+                    }
                 }
                 self.isResuming = false;
         
@@ -776,6 +781,14 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 });
             
                 self.player.onStep(function() {
+                    var zone = self.map.getScreen(self.player.gridX, self.player.gridY).join();
+                    
+                    if(zone !== self.zone) {
+                        // Others may see this on their screen, even if ours does not change
+                        self.zone = zone;
+                        self.client.sendZone(self.player);
+                    }
+                    
                     if(self.player.hasNextStep()) {
                         self.registerEntityDualPosition(self.player);
                     }
@@ -832,6 +845,10 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                             self.removeItem(item);
                             self.showNotification(item.getLootMessage());
                         
+                            if(item.type === "armor" || item.type === "weapon") {
+                                self.storage.saveItem(item.type, Types.getKindAsString(item.kind));
+                            }
+                        
                             if(item.type === "armor") {
                                 self.tryUnlockingAchievement("FAT_LOOT");
                             }
@@ -876,6 +893,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         self.player.nextGridY = dest.y;
                         self.player.turnTo(dest.orientation);
                         self.client.sendTeleport(dest.x, dest.y);
+                        self.zone = null;
                         if(!dest.portal) { // the door can be at the edge of the screen
                             self.currentZoning = null;
                             self.zoningQueue = [];
@@ -944,6 +962,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 self.player.onDeath(function() {
                     log.info(self.playerId + " is dead");
                 
+                    if(self.player.invincible) {
+                        self.player.stopInvincibility(); // or the costume would become the armor of the next life
+                    }
                     self.player.stopBlinking();
                     self.player.setSprite(self.sprites["death"]);
                     self.player.animate("death", 120, 1, function() {
@@ -977,6 +998,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 });
             
                 self.player.onSwitchItem(function() {
+                    if(!self.player || self.player.isDead) {
+                        return;
+                    }
                     self.storage.savePlayer(self.renderer.getPlayerImage(),
                                             self.player.getArmorName(),
                                             self.player.getWeaponName());
@@ -1387,10 +1411,11 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 });
             
                 self.client.onChatMessage(function(entityId, message) {
-                    var entity = self.entities[entityId];
+                    var entity = self.entities[entityId],
+                        room = self.player && self.map.getRoom(self.player.gridX, self.player.gridY);
                     
-                    if(!entity) {
-                        return; // has not been told about them yet
+                    if(!entity || !self.camera.isVisible(entity) || (room && !(self.map.getScreen(entity.gridX, entity.gridY) in room))) {
+                        return; // not on our screen
                     }
                     self.createBubble(entityId, message);
                     self.assignBubbleTo(entity);
@@ -2046,7 +2071,9 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
         
             this.currentZoning = new Transition();
             this.bubbleManager.clean();
-            this.client.sendZone();
+            if(this.player) {
+                this.client.sendZone(this.player);
+            }
         },
         
         enqueueZoningFrom: function(x, y) {
@@ -2154,6 +2181,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
             this.selectedCellVisible = false;
             this.currentZoning = null;
             this.zoningQueue = [];
+            this.zone = null;
             this.bubbleManager.clean();
             this.initEntityGrid();
             this.initItemGrid();
@@ -2247,7 +2275,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 this.zoningQueue = [];
                 if(this.player) {
                     this.camera.focusEntity(this.player);
-                    this.client.sendZone(); // other zones may be visible now
+                    this.client.sendZone(this.player); // other zones may be visible now
                 }
                 this.initAnimatedTiles();
                 this.renderer.renderStaticCanvases();

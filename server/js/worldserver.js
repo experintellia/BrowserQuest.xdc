@@ -90,8 +90,9 @@ module.exports = World = cls.Class.extend({
             player.onMove(move_callback);
             player.onLootMove(move_callback);
             
-            player.onZone(function() {
-                var hasChangedGroups = self.handleEntityGroupMembership(player);
+            // While players are walking, player.x and y are already where they are going to
+            player.onZone(function(x, y) {
+                var hasChangedGroups = self.handleEntityGroupMembership(player, x, y);
                 
                 if(hasChangedGroups) {
                     self.pushToPreviousGroups(player, new Messages.Destroy(player));
@@ -103,10 +104,6 @@ module.exports = World = cls.Class.extend({
                 self.pushToAdjacentGroups(player.group, message, ignoreSelf ? player.id : null);
             });
             
-            player.onBroadcastToZone(function(message, ignoreSelf) {
-                self.pushToGroup(player.group, message, ignoreSelf ? player.id : null);
-            });
-    
             player.onExit(function() {
                 log.info(player.name + " has left the game.");
                 self.removePlayer(player);
@@ -256,7 +253,7 @@ module.exports = World = cls.Class.extend({
         
         _.each(ids, function(id) {
             var entity = self.getEntityById(id);
-            if(entity) {
+            if(entity && player.group && id in self.groups[player.group].entities) { // or it went away in the meantime
                 self.pushToPlayer(player, new Messages.Spawn(entity));
             }
         });
@@ -362,6 +359,7 @@ module.exports = World = cls.Class.extend({
     
     removePlayer: function(player) {
         player.broadcast(player.despawn());
+        this.releaseAttackers(player);
         this.removeEntity(player);
         delete this.players[player.id];
         delete this.outgoingQueues[player.id];
@@ -558,7 +556,7 @@ module.exports = World = cls.Class.extend({
             }
     
             if(entity.type === "player") {
-                this.handlePlayerVanish(entity);
+                this.releaseAttackers(entity);
                 this.pushToAdjacentGroups(entity.group, entity.despawn());
             }
     
@@ -612,24 +610,35 @@ module.exports = World = cls.Class.extend({
     },
     
     handlePlayerVanish: function(player) {
-        var self = this,
-            previousAttackers = [];
-        
-        // When a player dies or teleports, all of his attackers go and attack their second most hated player.
-        player.forEachAttacker(function(mob) {
-            previousAttackers.push(mob);
-            self.chooseMobTarget(mob, 2);
-        });
-        
-        _.each(previousAttackers, function(mob) {
-            player.removeAttacker(mob);
-            mob.clearTarget();
-            mob.forgetPlayer(player.id, 1000);
-        });
+        this.releaseAttackers(player);
         
         if(this.handleEntityGroupMembership(player)) {
             this.pushToPreviousGroups(player, new Messages.Destroy(player));
         }
+    },
+    
+    /**
+     * When a player dies, teleports or leaves, all of their attackers go and attack the next player
+     * they hate. If that one is not at the fight anymore, they go home.
+     */
+    releaseAttackers: function(player) {
+        var self = this;
+        
+        _.each(_.values(player.attackers), function(mob) {
+            player.removeAttacker(mob);
+            mob.clearTarget();
+            mob.forgetPlayer(player.id, 1000);
+            
+            if(mob.hatelist.length > 0) {
+                var next = self.getEntityById(mob.getHatedPlayerId());
+                
+                if(next && Utils.distanceTo(mob.x, mob.y, next.x, next.y) <= 10) {
+                    self.chooseMobTarget(mob);
+                } else {
+                    mob.forgetEveryone();
+                }
+            }
+        });
     },
     
     setPlayerCount: function(count) {
@@ -768,10 +777,14 @@ module.exports = World = cls.Class.extend({
         });
     },
     
-    handleEntityGroupMembership: function(entity) {
+    /**
+     * @param {Number} [x] Where the entity really is, if this is not its x and y
+     * @param {Number} [y]
+     */
+    handleEntityGroupMembership: function(entity, x, y) {
         var hasChangedGroups = false;
         if(entity) {
-            var groupId = this.map.getGroupIdFromPosition(entity.x, entity.y);
+            var groupId = this.map.getGroupIdFromPosition(x || entity.x, y || entity.y);
             if(!entity.group || (entity.group && entity.group !== groupId)) {
                 hasChangedGroups = true;
                 this.addAsIncomingToGroup(entity, groupId);

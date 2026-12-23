@@ -15,5 +15,6 @@ Limits
 
 - The world (monsters, items on the ground, opened chests) lives in the host's page. The others get a copy every five seconds, from which the next host continues, so those are the seconds that can get lost if a host crashes. Fights end when the host changes: monsters keep their health, but walk home unless they are attacked again.
 - The world starts afresh once nobody has the app open. Characters are saved.
-- The host's page decides what happens in the game and believes what the players' pages tell it about their equipment. This is a game among people who share a chat, there is no protection against cheating.
+- The host's page decides what happens in the game and believes what the players' pages tell it about their equipment. This is a game among people who share a chat, there is no protection against cheating, or against someone who disturbs the game with a modified app.
+- If two players step on the same item at the same moment, both get it. The others only see one of them with it until the host changes or the other one respawns.
 - Messengers without realtime channels can only be used for playing alone.
