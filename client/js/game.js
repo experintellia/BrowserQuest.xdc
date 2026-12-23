@@ -883,7 +883,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                         
                         if(self.renderer.mobile && dest.cameraX && dest.cameraY) {
                             self.camera.focusEntity(self.player);
-                            self.camera.setGridPosition(dest.cameraX, self.renderer.portrait ? self.camera.gridY : dest.cameraY);
+                            self.camera.setGridPosition(dest.cameraX, self.camera.gridH === 7 ? dest.cameraY : self.camera.gridY);
                             if(self.isZoningTile(dest.x, dest.y)) {
                                 self.camera.focusEntity(self.player); // clicks do nothing at the edge
                             }
@@ -2247,6 +2247,7 @@ function(InfoManager, BubbleManager, Renderer, Map, Animation, Sprite, AnimatedT
                 this.zoningQueue = [];
                 if(this.player) {
                     this.camera.focusEntity(this.player);
+                    this.client.sendZone(); // other zones may be visible now
                 }
                 this.initAnimatedTiles();
                 this.renderer.renderStaticCanvases();

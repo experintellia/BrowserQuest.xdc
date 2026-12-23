@@ -10,7 +10,7 @@ define(function() {
             this.gridY = 0;
             this.offset = 0.5;
             this.gridW = renderer.mobile ? 15 : 30;
-            this.gridH = renderer.mobile && !renderer.portrait ? 7 : 14;
+            this.gridH = renderer.rows;
         },
 
         setPosition: function(x, y) {

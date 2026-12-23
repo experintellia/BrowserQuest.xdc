@@ -439,13 +439,17 @@ define(['jquery', 'storage'], function($, Storage) {
                 s = renderer.scale,
                 // The canvas plus its border and the bar below, see #container in main.css
                 width = renderer.canvas.width + (renderer.mobile ? 0 : 10 * s),
-                height = renderer.canvas.height + (renderer.mobile ? 34 : 27 * s),
-                scale = Math.min(window.innerWidth / width, window.innerHeight / height);
+                height = renderer.canvas.height + (renderer.mobile ? renderer.barHeight : 27 * s),
+                view = renderer.getViewport(),
+                scale = Math.min(window.innerWidth / width, view.height / height),
+                style = document.documentElement.style;
             
             if(!renderer.mobile) {
                 scale = Math.min(scale, 1);
             }
-            document.documentElement.style.setProperty('--fit', scale);
+            style.setProperty('--fit', scale);
+            style.setProperty('--middle', view.offsetTop + view.height / 2 + 'px');
+            style.setProperty('--view-height', renderer.canvas.height + 'px');
         },
         
         resizeUi: function() {

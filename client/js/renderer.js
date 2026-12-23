@@ -2,6 +2,8 @@
 define(['camera', 'item', 'character', 'player'], 
 function(Camera, Item, Character, Player) {
 
+    var EMPTY = '#25221b'; // like the tiles around caves and houses
+
     var Renderer = Class.extend({
         init: function(game, canvas, background, foreground) {
             this.game = game;
@@ -39,18 +41,38 @@ function(Camera, Item, Character, Player) {
          * @returns {Boolean} Whether anything has changed.
          */
         rescale: function() {
-            var before = [this.scale, this.mobile, this.portrait].join();
+            var before = [this.scale, this.mobile, this.portrait, this.rows].join(),
+                width = window.innerWidth,
+                height = this.getViewport().height,
+                self = this;
             
             this.mobile = window.matchMedia("(max-width: 800px), (max-height: 500px)").matches;
-            this.portrait = this.mobile && window.matchMedia("(max-aspect-ratio: 1/1)").matches;
+            // The second condition keeps this layout while a phone's keyboard is open
+            this.portrait = this.mobile && window.matchMedia("(max-aspect-ratio: 1/1), (max-width: 500px)").matches;
+            this.barHeight = this.portrait ? 90 : 34; // see #container in main.css
+            // The number of rows that fills the screen best. The view moves by two rows less than that,
+            // and with these numbers it never touches more than two of the server's zones, which are
+            // 12 rows high. The server only tells about the player's zone and the ones next to it.
+            this.rows = !this.mobile ? 14 : _.max([7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 26], function(rows) {
+                var h = rows * 32 + self.barHeight;
+                
+                return Math.pow(Math.min(width / 480, height / h), 2) * h;
+            });
             this.scale = window.matchMedia("(min-width: 1501px) and (min-height: 871px)").matches ? 3 : 2;
             
-            if([this.scale, this.mobile, this.portrait].join() === before) {
+            if([this.scale, this.mobile, this.portrait, this.rows].join() === before) {
                 return false;
             }
             this.createCamera();
             this.initFont();
             return true;
+        },
+
+        /**
+         * The visible part of the page: on some phones the keyboard covers the page instead of shrinking it.
+         */
+        getViewport: function() {
+            return window.visualViewport || { height: window.innerHeight, offsetTop: 0 };
         },
 
         createCamera: function() {
@@ -74,7 +96,7 @@ function(Camera, Item, Character, Player) {
         
             switch(this.scale) {
                 case 2:
-                    fontsize = 13; break;
+                    fontsize = this.portrait ? 16 : 13; break;
                 case 3:
                     fontsize = 20;
             }
@@ -497,7 +519,38 @@ function(Camera, Item, Character, Player) {
             return canvas.toDataURL("image/png");
         },
     
+        /**
+         * Covers the parts of other caves and houses that would fit on the screen.
+         */
+        drawOtherRooms: function(ctx) {
+            var map = this.game.map,
+                player = this.game.player,
+                room = player && map.getRoom(player.gridX, player.gridY),
+                size = this.tilesize * this.scale;
+            
+            if(room) {
+                ctx.fillStyle = EMPTY;
+                this.camera.forEachVisiblePosition(function(x, y) {
+                    var isInRoom = _.any([[-1, -1], [1, -1], [-1, 1], [1, 1]], function(d) { // the walls exceed it by one tile
+                        return map.getScreen(x + d[0], y + d[1]) in room;
+                    });
+                    
+                    if(!isInRoom) {
+                        ctx.fillRect(x * size, y * size, size, size);
+                    }
+                }, 1);
+            }
+        },
+
         renderStaticCanvases: function() {
+            this.clearScreen(this.foreground);
+            this.foreground.save();
+                this.setCameraView(this.foreground);
+                this.drawOtherRooms(this.foreground);
+            this.foreground.restore();
+        
+            this.background.fillStyle = EMPTY; // not everything has a tile
+            this.background.fillRect(0, 0, this.canvas.width, this.canvas.height);
             this.background.save();
                 this.setCameraView(this.background);
                 this.drawTerrain();

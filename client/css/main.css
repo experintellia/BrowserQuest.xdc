@@ -927,22 +927,64 @@ footer, header, hgroup, menu, nav, section {
 	@media screen and (max-width: 800px), screen and (max-height: 500px) {
         .intro #parchment {transform:none;}
 
-        #notifications {display:block;top:-222px;pointer-events:none;}
+        /* --view-height, the height of the canvas, and --middle are set by App.fit(), too */
+        #container {height:calc(var(--view-height) + 34px);top:var(--middle);margin-top:calc(var(--view-height) / -2 - 17px);}
+        #canvas {height:var(--view-height);}
+        #bubbles {height:var(--view-height);margin-bottom:calc(var(--view-height) * -1);top:calc(var(--view-height) * -1);}
+        #notifications {display:block;top:calc(2px - var(--view-height));pointer-events:none;}
         #notifications span {text-shadow:1px 1px 0 #373737, 1px -1px 0 #373737, -1px 1px 0 #373737, -1px -1px 0 #373737;}
-        #bubbles {top:-224px;}
+        .game #parchment, .game.death #parchment, .game.about #parchment {top:var(--middle);}
 	}
 
 	@media screen and (max-width: 500px) {
         #logo {height:42px;width:229px;top:min(10%, 73px);margin-left:-114px;background-size:422px;}
 	}
 
-    /* Only on small screens: a square game area, see Camera */
-	@media screen and (max-width: 800px) and (max-aspect-ratio: 1/1), screen and (max-height: 500px) and (max-aspect-ratio: 1/1) {
-        #container {height:482px;margin-top:-241px;}
-        #canvas {height:448px;}
-        #bubbles {height:448px;margin-bottom:-448px;top:-448px;}
-        #notifications {top:-446px;width:480px;height:20px;margin-left:-240px;font-size:16px;}
-        #notifications span {height:20px;line-height:20px;}
-        #notifications div.top {top:-20px;}
-        .bubble p {font-size:14px;}
+    /* Phones held upright, see Renderer.rescale(): the same look, but with a second row in the bar
+       and scrolls that grow with their text, to make buttons and text large enough */
+	@media screen and (max-width: 800px) and (max-aspect-ratio: 1/1), screen and (max-width: 500px) {
+        #container {height:calc(var(--view-height) + 90px);margin-top:calc(var(--view-height) / -2 - 45px);}
+        .bubble p {font-size:18px;}
+
+        #bar-container {width:358px;transform:scale(1.341);transform-origin:0 0;}
+        #notifications {top:calc((2px - var(--view-height)) / 1.341);width:358px;margin-left:-179px;height:18px;font-size:14px;}
+        #notifications span {height:18px;line-height:18px;}
+        #notifications div.top {top:-18px;}
+        #playercount {width:88px;}
+        #barbuttons {position:absolute;top:34px;left:0;width:358px;height:34px;}
+        #barbuttons:before, #barbuttons:after {content:'';position:absolute;top:0;height:34px;width:204px;background:url('../img/1/barsheet.png') 0 -96px;background-size:960px;image-rendering:pixelated;}
+        #barbuttons:before {left:0;}
+        #barbuttons:after {right:0;}
+        .barbutton {z-index:1;}
+        .barbutton:before {content:'';position:absolute;top:-2px;bottom:-2px;left:-30px;right:-30px;} /* the area to tap */
+        #chatbutton {left:31px;}
+        #achievementsbutton {left:120px;}
+        #helpbutton {left:209px;}
+        #mutebutton {left:298px;}
+        #chatbox.active {bottom:88px;}
+
+        #instructions, #container #achievements, .game.about #parchment {
+            box-sizing:border-box;width:460px;height:auto;margin:0 0 0 -230px;
+            background:linear-gradient(#dbd9c4, #dbd9c4) center / calc(100% - 40px) calc(100% - 40px) no-repeat; /* behind the seams */
+            border:0 solid;border-image:url('../img/1/parchment.png') 40 60 fill / 40px 60px;
+            transform:translateY(-50%);font-size:18px;line-height:24px;
+        }
+        .close {zoom:2.5;top:-3px;right:-2px;}
+
+        #instructions {padding:24px 30px;}
+        #instructions h1 {margin:0;font-size:24px;}
+        #instructions ul {margin:20px 0;font-size:18px;}
+        #instructions ul li {margin:0;padding:8px 0;min-height:32px;}
+        #instructions li span:nth-child(1) {margin:0 12px 24px 0;top:0;}
+        #instructions p {font-size:16px;}
+
+        .game.about #parchment {transform:scale(var(--fit)) translateY(-50%);transform-origin:50% 0;}
+        .game.about .parchment-middle {position:static;width:auto;margin:0;background:none;}
+        .game.about #about {position:static;width:auto;height:auto;margin:0;padding:24px 30px;}
+        #about h1 {margin:0;font-size:24px;}
+        #about #game-desc, #about .left p, #about .right p {max-width:none;margin:16px 0;font-size:18px;line-height:24px;text-align:left;}
+        #about .left, #about .right {float:none;width:auto;margin:0;}
+        #close-about {margin:0;font-size:16px;}
+
+        #container #achievements {padding:24px 26px 20px;}
 	}

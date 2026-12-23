@@ -244,3 +244,24 @@
     #achievement-notification .name {color:#eee;font-size:20px;margin:6px 0;}
     
 }
+
+/* Phones held upright, see main.css */
+@media screen and (max-width: 800px) and (max-aspect-ratio: 1/1), screen and (max-width: 500px) {
+    #achievements-wrapper {width:408px;height:248px;margin:0;}
+    #achievements li {box-sizing:border-box;width:408px;height:52px;margin:0 0 10px;padding:5px 0 0 64px;background:none;z-index:0;font-size:16px;line-height:21px;}
+    #achievements li:before, #achievements li:after {content:'';position:absolute;z-index:-1;top:0;width:204px;height:52px;background:url('../img/1/achievements.png') 0 -392px;background-size:832px;image-rendering:pixelated;}
+    #achievements li:before {left:0;}
+    #achievements li:after {right:0;background-position:-540px -392px;}
+    #achievements li .coin {zoom:2;position:absolute;left:0;top:0;margin:0;}
+    #achievements li span {padding:0;}
+    #achievements li .achievement-name, #achievements .achievement-description {display:block;float:none;width:auto;}
+    #achievements ul {margin-left:20px;}
+    #achievements.page2 #lists {left:-428px;}
+    #achievements.page3 #lists {left:-856px;}
+    #achievements.page4 #lists {left:-1284px;}
+    #achievements.page5 #lists {left:-1712px;}
+    #lists {width:2200px;}
+    #achievements nav {zoom:2;margin:0;white-space:nowrap;}
+    #achievements-count {margin:12px 8px 0 0;font-size:16px;}
+    #achievement-notification {bottom:88px;}
+}

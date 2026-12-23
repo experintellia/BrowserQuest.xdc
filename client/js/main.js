@@ -158,6 +158,9 @@ define(['jquery', 'app', 'net', 'server', 'game'], function($, App, Net, startSe
         
         app.fit();
         $(window).resize(app.resizeUi.bind(app));
+        if(window.visualViewport) { // the keyboard of iPhones
+            $(window.visualViewport).bind('resize scroll', app.resizeUi.bind(app));
+        }
 
         game.onGameStart(function() {
             app.initEquipmentIcons();

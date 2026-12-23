@@ -207,6 +207,58 @@ define(['area'], function(Area) {
             }
         },
     
+        /**
+         * Caves and houses are kept next to each other at the right of the map, each in one or more
+         * screens of 28x12 tiles. Returns those screens one can walk to from the given position,
+         * or null for the open country.
+         */
+        getRoom: function(x, y) {
+            var self = this,
+                isFree = function(x, y) { return !self.isOutOfBounds(x, y) && !self.isColliding(x, y); },
+                start = this.getScreen(x, y),
+                room = {},
+                queue = [start];
+            
+            if(start[0] < 4) {
+                return null;
+            }
+            if(this.room && start in this.room) {
+                return this.room;
+            }
+            while(queue.length > 0) {
+                var screen = queue.pop(),
+                    left = screen[0] * 28 + 1,
+                    top = screen[1] * 12 + 1;
+                
+                if(screen in room || screen[0] < 4) {
+                    continue;
+                }
+                room[screen] = true;
+                for(var i = 0; i < 28; i += 1) {
+                    if(isFree(left + i, top) && isFree(left + i, top - 1)) {
+                        queue.push([screen[0], screen[1] - 1]);
+                    }
+                    if(isFree(left + i, top + 11) && isFree(left + i, top + 12)) {
+                        queue.push([screen[0], screen[1] + 1]);
+                    }
+                }
+                for(var j = 0; j < 12; j += 1) {
+                    if(isFree(left, top + j) && isFree(left - 1, top + j)) {
+                        queue.push([screen[0] - 1, screen[1]]);
+                    }
+                    if(isFree(left + 27, top + j) && isFree(left + 28, top + j)) {
+                        queue.push([screen[0] + 1, screen[1]]);
+                    }
+                }
+            }
+            this.room = room;
+            return room;
+        },
+    
+        getScreen: function(x, y) {
+            return [Math.floor((x - 1) / 28), Math.floor((y - 1) / 12)];
+        },
+    
         isDoor: function(x, y) {
             return this.doors[this.GridPositionToTileIndex(x, y)] !== undefined;
         },
